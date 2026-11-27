@@ -16,14 +16,17 @@ Importing this package registers every model on ``Base.metadata`` so Alembic and
 
 from __future__ import annotations
 
+from app.models.alert_signal import AlertSignal
 from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.event import Event, RawPayload
+from app.models.feedback import FeedbackRecord
 from app.models.findings import ChangeReference, Hypothesis, IncidentRelation
 from app.models.incident import Incident
 from app.models.integration import Integration
 from app.models.investigation import AgentTask, Evidence, Investigation
 from app.models.knowledge import KnowledgeRecord
+from app.models.notification import Notification
 from app.models.response import ActionLog, IncidentNote, RemediationPlan
 from app.models.risk import RiskAssessment
 from app.models.service import Service, ServiceDependency
@@ -51,4 +54,7 @@ __all__ = [
     "RemediationPlan",
     "ActionLog",
     "IncidentNote",
+    "Notification",
+    "AlertSignal",
+    "FeedbackRecord",
 ]

@@ -193,3 +193,32 @@ export function DocIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+// --- Phase 8 icons ---
+
+export function NotificationsIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M6 9a6 6 0 0 1 12 0c0 5 2 7 2 7H4s2-2 2-7Z" />
+      <path d="M10.5 20a1.8 1.8 0 0 0 3 0" />
+      <circle cx="18" cy="5" r="2.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function AlertIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M13.7 3.3a2 2 0 0 0-3.4 0l-7 12A2 2 0 0 0 5 18.5h14a2 2 0 0 0 1.7-3.2l-7-12Z" />
+      <path d="M12 9v3M12 15h.01" />
+    </svg>
+  );
+}
+
+export function FeedbackIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5a8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+    </svg>
+  );
+}

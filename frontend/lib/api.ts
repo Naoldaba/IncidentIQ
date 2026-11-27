@@ -576,3 +576,70 @@ export type AuditEvent = {
   message: string | null;
   created_at: string;
 };
+
+// ---- Phase 8: notifications, alerts, feedback (FR-33/41/42/43/44) ----
+
+export type NotificationRecord = {
+  id: string;
+  workspace_id: string;
+  incident_id: string | null;
+  investigation_id: string | null;
+  action_id: string | null;
+  channel: string;
+  kind: string;
+  recipient: string;
+  subject: string | null;
+  body: string;
+  delivery_status: string;
+  retry_count: number;
+  max_retries: number;
+  delivery_error: string | null;
+  provider_message_id: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+
+export type AlertSignal = {
+  id: string;
+  workspace_id: string;
+  service_id: string | null;
+  incident_id: string | null;
+  source: string;
+  source_id: string | null;
+  alert_name: string;
+  severity: string;
+  description: string | null;
+  metric_name: string | null;
+  metric_value: number | null;
+  threshold: number | null;
+  status: string;
+  service_name: string | null;
+  environment: string | null;
+  occurred_at: string | null;
+  created_at: string;
+};
+
+export type FeedbackRecord = {
+  id: string;
+  workspace_id: string;
+  incident_id: string;
+  investigation_id: string | null;
+  author_id: string;
+  feedback_type: string;
+  content: string;
+  status: string; // draft | approved | retired
+  is_indexed: boolean;
+  approved_by_user_id: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export const NOTIFICATION_CHANNELS = ["slack", "email", "in_app"] as const;
+export const ALERT_SEVERITIES = ["critical", "warning", "info"] as const;
+export const FEEDBACK_TYPES = [
+  "correction",
+  "confirmed_root_cause",
+  "resolution_outcome",
+  "general",
+] as const;

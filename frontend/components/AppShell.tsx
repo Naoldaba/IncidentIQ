@@ -12,11 +12,14 @@ import { ReactElement, useEffect, useState } from "react";
 import { Incident, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
+  AlertIcon,
   BellIcon,
   ClockIcon,
+  FeedbackIcon,
   IncidentsIcon,
   InvestigationsIcon,
   KnowledgeIcon,
+  NotificationsIcon,
   OverviewIcon,
   ReportsIcon,
   SearchIcon,
@@ -45,6 +48,9 @@ const OPERATIONS: NavEntry[] = [
 const INTELLIGENCE: NavEntry[] = [
   { href: "/knowledge-base", label: "Knowledge Base", icon: KnowledgeIcon },
   { href: "/reports", label: "Reports", icon: ReportsIcon },
+  { href: "/notifications", label: "Notifications", icon: NotificationsIcon },
+  { href: "/alerts", label: "Alerts", icon: AlertIcon },
+  { href: "/feedback", label: "Feedback", icon: FeedbackIcon },
 ];
 
 // Route → top-bar breadcrumb section + title. Detail routes fall back to a
@@ -67,6 +73,12 @@ function routeMeta(pathname: string): { section: string; title: string } {
     return { section: "Knowledge Base", title: "Knowledge Base" };
   if (pathname.startsWith("/reports"))
     return { section: "Reports", title: "Reports" };
+  if (pathname.startsWith("/notifications"))
+    return { section: "Notifications", title: "Notifications" };
+  if (pathname.startsWith("/alerts"))
+    return { section: "Alerts", title: "Alert Signals" };
+  if (pathname.startsWith("/feedback"))
+    return { section: "Feedback", title: "Feedback & Resolution" };
   return { section: "Overview", title: "Operations Overview" };
 }
 
