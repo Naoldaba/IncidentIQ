@@ -1,0 +1,24 @@
+[
+  {
+    "sha": "4f2a9c1e8b7d6a5c4b3a2918f7e6d5c4b3a29180",
+    "commit": {
+      "author": { "name": "dev-a", "date": "2026-11-26T14:40:00Z" },
+      "message": "Reduce DB pool max_size from 20 to 5 to cut memory"
+    },
+    "html_url": "https://github.com/example-org/checkout-api/commit/4f2a9c1",
+    "files": [
+      { "filename": "app/db/pool.py", "status": "modified", "additions": 2, "deletions": 2 }
+    ]
+  },
+  {
+    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4",
+    "commit": {
+      "author": { "name": "dev-b", "date": "2026-11-26T11:05:00Z" },
+      "message": "Add retry wrapper around Stripe charge calls"
+    },
+    "html_url": "https://github.com/example-org/payments-worker/commit/a1b2c3d",
+    "files": [
+      { "filename": "billing/stripe.js", "status": "modified", "additions": 18, "deletions": 3 }
+    ]
+  }
+]

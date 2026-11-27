@@ -1,0 +1,13 @@
+{
+  "title": "Checkout API returning 500s on order creation",
+  "service": "checkout-api",
+  "environment": "production",
+  "level": "error",
+  "description": "Customers report failed orders. Error rate spiked after the 14:40 deploy.",
+  "error_type": "OperationalError",
+  "error_message": "could not connect to server: Connection refused",
+  "fingerprint": "db-pool-exhausted",
+  "trace_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+  "occurred_at": "2026-11-26T14:45:00Z",
+  "source": "manual"
+}

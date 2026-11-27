@@ -1,0 +1,101 @@
+"""FastAPI application entrypoint — the API process (SRS §7.2, §7.3).
+
+Start with:   uvicorn app.main:app --reload --port 8000   (run from ./backend)
+
+Phase 0 scope: a runnable API skeleton exposing health/status endpoints only.
+Event intake, auth, incident lifecycle, and orchestration arrive in later phases.
+The API and worker are independently startable (SRS §7.4) — this module does not
+import or start the worker.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.config import get_settings
+from app.db import check_database
+from app.logging_config import configure_logging, get_logger
+
+configure_logging()
+logger = get_logger("incidentiq.api")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings = get_settings()
+    problems = settings.validate_required()
+    if problems:
+        # Fail loudly but do not print secret values (NFR-01).
+        for p in problems:
+            logger.error("Configuration error: %s", p)
+        raise RuntimeError("Invalid configuration: " + "; ".join(problems))
+
+    configured = [name for name, ok in settings.provider_status().items() if ok]
+    logger.info(
+        "IncidentIQ API starting (env=%s). Providers configured: %s",
+        settings.app_env,
+        ", ".join(configured) if configured else "none (mock/manual mode)",
+    )
+    yield
+    logger.info("IncidentIQ API shutting down.")
+
+
+app = FastAPI(
+    title="IncidentIQ API",
+    version=__version__,
+    summary="Autonomous incident intelligence platform (SRS v2.0)",
+    lifespan=lifespan,
+)
+
+_settings = get_settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/", tags=["meta"])
+def root() -> dict:
+    return {
+        "name": "IncidentIQ API",
+        "version": __version__,
+        "status": "ok",
+        "docs": "/docs",
+    }
+
+
+@app.get("/health", tags=["meta"])
+def health() -> dict:
+    """Liveness probe — does not touch the database."""
+    return {"status": "ok"}
+
+
+@app.get("/health/db", tags=["meta"])
+def health_db() -> dict:
+    """Readiness probe — verifies database connectivity."""
+    ok = check_database()
+    return {"database": "ok" if ok else "unavailable"}
+
+
+@app.get("/api/status", tags=["meta"])
+def api_status() -> dict:
+    """Aggregate status for the dashboard shell.
+
+    Returns provider *configuration booleans only* — never secret values
+    (NFR-01). The frontend uses this to show which integrations are live.
+    """
+    settings = get_settings()
+    return {
+        "api": "ok",
+        "env": settings.app_env,
+        "database": "ok" if check_database() else "unavailable",
+        "providers": settings.provider_status(),
+        "version": __version__,
+    }

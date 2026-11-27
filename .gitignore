@@ -1,0 +1,58 @@
+# ---------------------------------------------------------------------------
+# IncidentIQ .gitignore
+# Secrets must never be committed (NFR-01, SRS §9.2). Keep *.example files.
+# ---------------------------------------------------------------------------
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+!**/*.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.turbo/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build / dist
+dist/
+build/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Docker / local data
+pgdata/
+*.local
+
+# Logs
+*.log
+
+# docs
+claude.md
+implementation.md
+docs

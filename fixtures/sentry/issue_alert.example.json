@@ -1,0 +1,40 @@
+{
+  "action": "triggered",
+  "installation": { "uuid": "00000000-0000-0000-0000-000000000000" },
+  "data": {
+    "event": {
+      "event_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "project": "checkout-api",
+      "environment": "production",
+      "release": "checkout-api@2.14.3",
+      "platform": "python",
+      "timestamp": 1764172800.0,
+      "level": "error",
+      "title": "OperationalError: could not connect to server",
+      "culprit": "app.db.pool in acquire",
+      "fingerprint": ["db-pool-exhausted"],
+      "contexts": {
+        "trace": { "trace_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0" }
+      },
+      "exception": {
+        "values": [
+          {
+            "type": "OperationalError",
+            "value": "could not connect to server: Connection refused",
+            "stacktrace": {
+              "frames": [
+                { "filename": "app/db/pool.py", "function": "acquire", "lineno": 88 },
+                { "filename": "app/api/checkout.py", "function": "create_order", "lineno": 142 }
+              ]
+            }
+          }
+        ]
+      },
+      "tags": [
+        ["server_name", "checkout-api-7c9f"],
+        ["transaction", "POST /api/orders"]
+      ]
+    },
+    "triggered_rule": "High error rate on checkout-api"
+  }
+}

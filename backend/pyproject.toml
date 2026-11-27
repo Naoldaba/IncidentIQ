@@ -1,0 +1,21 @@
+[project]
+name = "incidentiq-backend"
+version = "0.0.0"
+description = "IncidentIQ backend — FastAPI API + async worker (SRS §7.1)"
+requires-python = ">=3.11"
+# Runtime dependencies are pinned in requirements.txt for the local-first
+# install path (NFR-08). This file carries packaging + tooling config.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

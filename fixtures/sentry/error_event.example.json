@@ -1,0 +1,33 @@
+{
+  "event_id": "f0e1d2c3b4a596870192837465aabbcc",
+  "project": "payments-worker",
+  "environment": "production",
+  "release": "payments-worker@1.9.0",
+  "platform": "node",
+  "timestamp": 1764173100.0,
+  "level": "error",
+  "title": "TimeoutError: upstream request timed out",
+  "culprit": "chargeCustomer at billing/stripe.js",
+  "fingerprint": ["stripe-timeout"],
+  "contexts": {
+    "trace": { "trace_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0" }
+  },
+  "exception": {
+    "values": [
+      {
+        "type": "TimeoutError",
+        "value": "upstream request timed out after 10000ms",
+        "stacktrace": {
+          "frames": [
+            { "filename": "billing/stripe.js", "function": "chargeCustomer", "lineno": 54 },
+            { "filename": "workers/payments.js", "function": "processJob", "lineno": 23 }
+          ]
+        }
+      }
+    ]
+  },
+  "tags": [
+    ["server_name", "payments-worker-2a1b"],
+    ["transaction", "job:charge"]
+  ]
+}

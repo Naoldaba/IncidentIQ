@@ -1,0 +1,28 @@
+[
+  {
+    "number": 412,
+    "title": "Reduce DB connection pool size",
+    "state": "closed",
+    "merged_at": "2026-11-26T14:38:00Z",
+    "html_url": "https://github.com/example-org/checkout-api/pull/412",
+    "user": { "login": "dev-a" },
+    "head": { "sha": "4f2a9c1e8b7d6a5c4b3a2918f7e6d5c4b3a29180" },
+    "changed_files": 1,
+    "additions": 2,
+    "deletions": 2,
+    "labels": ["performance"]
+  },
+  {
+    "number": 257,
+    "title": "Add retry wrapper around Stripe charge calls",
+    "state": "open",
+    "merged_at": null,
+    "html_url": "https://github.com/example-org/payments-worker/pull/257",
+    "user": { "login": "dev-b" },
+    "head": { "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4" },
+    "changed_files": 1,
+    "additions": 18,
+    "deletions": 3,
+    "labels": ["reliability"]
+  }
+]
