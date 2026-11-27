@@ -141,9 +141,11 @@ def test_end_to_end_triage_completes_investigation(db_session):
     tasks = db_session.scalars(
         select(AgentTask).where(AgentTask.investigation_id == inv.id)
     ).all()
-    assert len(tasks) == 1
-    triage = tasks[0]
-    assert triage.agent_type == AGENT_TRIAGE
+    # Phase 4: triage dynamically delegates specialists; at least triage +
+    # correlation + rca run in one investigation (AC-7).
+    agent_types = {t.agent_type for t in tasks}
+    assert {AGENT_TRIAGE, "correlation", "rca"} <= agent_types
+    triage = next(t for t in tasks if t.agent_type == AGENT_TRIAGE)
     assert triage.status == TASK_SUCCEEDED
     # fatal event → critical recommendation.
     assert triage.output_data["severity_recommendation"] == "critical"
@@ -151,14 +153,15 @@ def test_end_to_end_triage_completes_investigation(db_session):
     # Evidence was created and the output cites it (FR-25).
     assert triage.output_data["evidence_refs"]
     evidence = db_session.scalars(
-        select(Evidence).where(Evidence.investigation_id == inv.id)
+        select(Evidence).where(Evidence.produced_by_task_id == triage.id)
     ).all()
     assert len(evidence) == 1
     assert str(evidence[0].id) in triage.output_data["evidence_refs"]
 
 
-def test_plan_records_selected_and_deferred_agents(db_session):
-    # §6.4 — delegation decisions (selected + deferred) are recorded with reasons.
+def test_plan_records_selected_and_skipped_agents(db_session):
+    # §6.4 / FR-10 — delegation decisions (selected + skipped) are recorded with
+    # reasons as the orchestrator dynamically delegates after triage (AC-6).
     ws = _workspace(db_session)
     incident = _ingest_new_incident(db_session, ws)
     engine.drain(db_session, WORKER)
@@ -166,10 +169,14 @@ def test_plan_records_selected_and_deferred_agents(db_session):
     inv = db_session.scalar(
         select(Investigation).where(Investigation.incident_id == incident.id)
     )
-    assert inv.plan["selected"][0]["agent_type"] == AGENT_TRIAGE
-    deferred = {d["agent_type"] for d in inv.plan["deferred"]}
-    assert "rca" in deferred and "correlation" in deferred
-    assert all(d["reason"] for d in inv.plan["deferred"])
+    selected = {s["agent_type"] for s in inv.plan["selected"]}
+    skipped = {s["agent_type"] for s in inv.plan["skipped"]}
+    # Triage always, then correlation + rca selected dynamically.
+    assert {AGENT_TRIAGE, "correlation", "rca"} <= selected
+    # Later-phase agents recorded as skipped, each with a reason.
+    assert {"historical", "remediation", "reporting"} <= skipped
+    assert all(s["reason"] for s in inv.plan["selected"])
+    assert all(s["reason"] for s in inv.plan["skipped"])
 
 
 # --------------------------------------------------------------------------- #

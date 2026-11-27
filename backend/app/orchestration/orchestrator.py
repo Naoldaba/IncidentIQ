@@ -23,6 +23,12 @@ from app.config import get_settings
 from app.models.audit import ACTOR_ORCHESTRATOR
 from app.models.incident import Incident
 from app.models.investigation import (
+    AGENT_CORRELATION,
+    AGENT_HISTORICAL,
+    AGENT_RCA,
+    AGENT_REMEDIATION,
+    AGENT_REPORTING,
+    AGENT_REPOSITORY,
     AGENT_TRIAGE,
     INV_COMPLETED,
     INV_FAILED,
@@ -36,15 +42,22 @@ from app.models.investigation import (
     TASK_RUNNING,
     TASK_SUCCEEDED,
     TERMINAL_INVESTIGATION_STATUSES,
+    TERMINAL_TASK_STATUSES,
     AgentTask,
     Investigation,
     VALID_AGENT_TYPES,
 )
 from app.orchestration.audit import record_audit
+from app.orchestration.context import build_context
+from app.orchestration.retrieval import resolve_repo_retrieval
 from app.orchestration.states import transition_investigation
 from app.logging_config import get_logger
 
 logger = get_logger("incidentiq.orchestrator")
+
+# Specialists selected (dynamically) in the first wave after triage; RCA is
+# delegated in a second wave once these complete so it reasons over their evidence.
+WAVE1_SPECIALISTS = (AGENT_CORRELATION, AGENT_REPOSITORY)
 
 
 class DelegationRejected(RuntimeError):
@@ -151,25 +164,21 @@ def enqueue_agent_task(
 
 
 def _build_plan(db: Session, investigation: Investigation) -> dict:
-    """Record which agents are selected vs. deferred and why (§6.4)."""
-    selected = [
-        {"agent_type": AGENT_TRIAGE, "reason": "Initial classification for every new incident."}
-    ]
-    deferred = [
-        {
-            "agent_type": agent,
-            "reason": (
-                "Selected dynamically from triage output and available integrations "
-                "in Phase 4 (FR-10)."
-            ),
-        }
-        for agent in VALID_AGENT_TYPES
-        if agent != AGENT_TRIAGE
-    ]
+    """Seed the plan with the always-run Triage step (§6.4).
+
+    The specialists are chosen **dynamically** after triage (FR-10) — the plan's
+    ``selected`` / ``skipped`` lists grow as :func:`delegate_after_task` records
+    each decision with a reason, so the trace stays a faithful, honest record.
+    """
     return {
-        "strategy": "phase3-triage-only",
-        "selected": selected,
-        "deferred": deferred,
+        "strategy": "phase4-dynamic",
+        "selected": [
+            {
+                "agent_type": AGENT_TRIAGE,
+                "reason": "Initial classification for every new incident.",
+            }
+        ],
+        "skipped": [],
     }
 
 
@@ -214,13 +223,213 @@ def plan_investigation(db: Session, investigation: Investigation) -> list[AgentT
         correlation_id=investigation.id,
         metadata={
             "selected": [s["agent_type"] for s in plan["selected"]],
-            "deferred": [d["agent_type"] for d in plan["deferred"]],
+            "strategy": plan["strategy"],
         },
         message="Investigation planned; Triage delegated.",
     )
     db.commit()
     db.refresh(investigation)
     return [task]
+
+
+# --------------------------------------------------------------------------- #
+# Dynamic delegation (FR-10, §4.2, §6.4)
+# --------------------------------------------------------------------------- #
+def _record_plan_decisions(
+    investigation: Investigation,
+    *,
+    selected: list[dict],
+    skipped: list[dict],
+) -> None:
+    """Append delegation decisions to the investigation plan (§6.4).
+
+    Reassigns ``plan`` as a new dict so SQLAlchemy detects the JSON mutation.
+    """
+    plan = dict(investigation.plan or {"selected": [], "skipped": []})
+    plan_selected = list(plan.get("selected", []))
+    plan_skipped = list(plan.get("skipped", []))
+    existing_selected = {s["agent_type"] for s in plan_selected}
+    existing_skipped = {s["agent_type"] for s in plan_skipped}
+    for s in selected:
+        if s["agent_type"] not in existing_selected:
+            plan_selected.append(s)
+    for s in skipped:
+        if s["agent_type"] not in existing_skipped:
+            plan_skipped.append(s)
+    plan["selected"] = plan_selected
+    plan["skipped"] = plan_skipped
+    investigation.plan = plan
+
+
+def _existing_task(
+    db: Session, investigation_id: uuid.UUID, agent_type: str
+) -> AgentTask | None:
+    return db.scalar(
+        select(AgentTask).where(
+            AgentTask.investigation_id == investigation_id,
+            AgentTask.agent_type == agent_type,
+        )
+    )
+
+
+def delegate_after_task(
+    db: Session, investigation: Investigation, task: AgentTask
+) -> list[AgentTask]:
+    """Advance the investigation after a task succeeds (FR-10, §6.4).
+
+    The orchestrator — not the agent — decides what runs next. After **triage** it
+    dynamically selects specialists (recording selected *and* skipped agents with a
+    reason). After a wave-1 specialist completes, it delegates **RCA** once
+    correlation/repository have finished so RCA reasons over their evidence. Called
+    by the runner only on a successful task.
+    """
+    if investigation.status in TERMINAL_INVESTIGATION_STATUSES:
+        return []
+    if task.agent_type == AGENT_TRIAGE:
+        return _delegate_specialists(db, investigation, task)
+    if task.agent_type in WAVE1_SPECIALISTS:
+        return _maybe_delegate_rca(db, investigation, task)
+    return []
+
+
+def _delegate_specialists(
+    db: Session, investigation: Investigation, triage_task: AgentTask
+) -> list[AgentTask]:
+    """Select specialists from triage output + service/integration signals (FR-10)."""
+    context = build_context(db, investigation)
+    selected: list[dict] = []
+    skipped: list[dict] = []
+    to_enqueue: list[tuple[str, str]] = []  # (agent_type, reason)
+
+    # --- Correlation: always run — determining relatedness (incl. "none found")
+    # is itself a useful, cheap analytical result (FR-16). -------------------
+    cand = len(context.candidate_incidents)
+    corr_reason = (
+        f"Scan {cand} candidate incident(s) for duplicates, correlated failures, and "
+        "dependency cascades (time, fingerprint, trace, dependency signals)."
+    )
+    selected.append({"agent_type": AGENT_CORRELATION, "reason": corr_reason})
+    to_enqueue.append((AGENT_CORRELATION, corr_reason))
+
+    # --- Repository Intelligence: only when a repo is mapped and retrievable --
+    repo_plan = resolve_repo_retrieval(context.repo_full_name, context)
+    if context.incident.service_registered and context.repo_full_name and repo_plan.available:
+        selected.append({"agent_type": AGENT_REPOSITORY, "reason": repo_plan.reason})
+        to_enqueue.append((AGENT_REPOSITORY, repo_plan.reason))
+    else:
+        skipped.append({"agent_type": AGENT_REPOSITORY, "reason": repo_plan.reason})
+
+    # --- Later-phase agents: recorded as skipped with an honest reason -------
+    skipped.append(
+        {
+            "agent_type": AGENT_HISTORICAL,
+            "reason": "Requires the Phase 6 historical knowledge base (pgvector).",
+        }
+    )
+    skipped.append(
+        {
+            "agent_type": AGENT_REMEDIATION,
+            "reason": "Remediation is delivered in the Phase 7 response workflow.",
+        }
+    )
+    skipped.append(
+        {
+            "agent_type": AGENT_REPORTING,
+            "reason": "Reporting is delivered in the Phase 7 response workflow.",
+        }
+    )
+
+    enqueued: list[AgentTask] = []
+    for agent_type, reason in to_enqueue:
+        try:
+            enqueued.append(
+                enqueue_agent_task(
+                    db,
+                    investigation,
+                    agent_type=agent_type,
+                    delegation_reason=reason,
+                    input_data={"incident_id": str(investigation.incident_id)},
+                    parent_task_id=triage_task.id,
+                )
+            )
+        except DelegationRejected as exc:
+            logger.info("Specialist delegation skipped: %s", exc)
+
+    _record_plan_decisions(investigation, selected=selected, skipped=skipped)
+    record_audit(
+        db,
+        workspace_id=investigation.workspace_id,
+        actor_kind=ACTOR_ORCHESTRATOR,
+        actor_label="Investigation Orchestrator",
+        operation="investigation.delegated",
+        target_type="investigation",
+        target_id=investigation.id,
+        correlation_id=investigation.id,
+        metadata={
+            "wave": "specialists",
+            "selected": [s["agent_type"] for s in selected],
+            "skipped": [s["agent_type"] for s in skipped],
+        },
+        message="Specialists selected from triage output (FR-10).",
+    )
+    db.commit()
+    return enqueued
+
+
+def _maybe_delegate_rca(
+    db: Session, investigation: Investigation, task: AgentTask
+) -> list[AgentTask]:
+    """Delegate RCA once wave-1 specialists are all terminal (§6.4)."""
+    if _existing_task(db, investigation.id, AGENT_RCA) is not None:
+        return []  # already delegated
+
+    # Every wave-1 specialist task that exists must be terminal before RCA runs.
+    specialist_tasks = db.scalars(
+        select(AgentTask).where(
+            AgentTask.investigation_id == investigation.id,
+            AgentTask.agent_type.in_(WAVE1_SPECIALISTS),
+        )
+    ).all()
+    if any(t.status not in TERMINAL_TASK_STATUSES for t in specialist_tasks):
+        return []
+
+    triage = _existing_task(db, investigation.id, AGENT_TRIAGE)
+    reason = (
+        "Synthesize ranked competing hypotheses from triage, correlation, and "
+        "repository evidence (FR-23/24)."
+    )
+    try:
+        rca_task = enqueue_agent_task(
+            db,
+            investigation,
+            agent_type=AGENT_RCA,
+            delegation_reason=reason,
+            input_data={"incident_id": str(investigation.incident_id)},
+            parent_task_id=triage.id if triage else None,
+        )
+    except DelegationRejected as exc:
+        logger.info("RCA delegation skipped: %s", exc)
+        return []
+
+    _record_plan_decisions(
+        investigation,
+        selected=[{"agent_type": AGENT_RCA, "reason": reason}],
+        skipped=[],
+    )
+    record_audit(
+        db,
+        workspace_id=investigation.workspace_id,
+        actor_kind=ACTOR_ORCHESTRATOR,
+        actor_label="Investigation Orchestrator",
+        operation="investigation.delegated",
+        target_type="investigation",
+        target_id=investigation.id,
+        correlation_id=investigation.id,
+        metadata={"wave": "rca", "selected": [AGENT_RCA]},
+        message="RCA delegated after specialist evidence gathered.",
+    )
+    db.commit()
+    return [rca_task]
 
 
 def _has_runnable_tasks(db: Session, investigation_id: uuid.UUID) -> bool:
@@ -288,26 +497,48 @@ def maybe_finalize(db: Session, investigation: Investigation) -> bool:
     return True
 
 
+def _succeeded_output(
+    db: Session, investigation_id: uuid.UUID, agent_type: str
+) -> dict | None:
+    task = db.scalar(
+        select(AgentTask).where(
+            AgentTask.investigation_id == investigation_id,
+            AgentTask.agent_type == agent_type,
+            AgentTask.status == TASK_SUCCEEDED,
+        )
+    )
+    return task.output_data if task else None
+
+
 def _compose_summary(
     db: Session, investigation: Investigation, counts: dict[str, int]
 ) -> str:
     """A short, deterministic final summary (§6.6). Full report arrives in Phase 7."""
-    triage = db.scalar(
-        select(AgentTask).where(
-            AgentTask.investigation_id == investigation.id,
-            AgentTask.agent_type == AGENT_TRIAGE,
-            AgentTask.status == TASK_SUCCEEDED,
-        )
-    )
     parts = [
         f"Run #{investigation.run_number}: "
         + ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
         + "."
     ]
-    if triage and triage.output_data:
-        out = triage.output_data
+    triage = _succeeded_output(db, investigation.id, AGENT_TRIAGE)
+    if triage:
         parts.append(
-            f"Triage classified the incident as '{out.get('classification')}' and "
-            f"recommended severity '{out.get('severity_recommendation')}'."
+            f"Triage classified the incident as '{triage.get('classification')}' and "
+            f"recommended severity '{triage.get('severity_recommendation')}'."
         )
+    correlation = _succeeded_output(db, investigation.id, AGENT_CORRELATION)
+    if correlation:
+        n = correlation.get("related_count", 0)
+        parts.append(
+            f"Correlation found {n} related incident(s)"
+            + (" including a dependency cascade." if correlation.get("cascade_detected") else ".")
+        )
+    repository = _succeeded_output(db, investigation.id, AGENT_REPOSITORY)
+    if repository and repository.get("relevant_change_count"):
+        parts.append(
+            f"Repository intelligence flagged {repository['relevant_change_count']} "
+            "potentially relevant change(s) (not proof of cause)."
+        )
+    rca = _succeeded_output(db, investigation.id, AGENT_RCA)
+    if rca and rca.get("top_hypothesis"):
+        parts.append(f"Leading hypothesis: {rca['top_hypothesis']}")
     return " ".join(parts)

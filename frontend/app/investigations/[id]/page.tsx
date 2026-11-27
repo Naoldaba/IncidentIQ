@@ -24,6 +24,11 @@ import {
 } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth";
 import { AppShell } from "../../../components/AppShell";
+import {
+  ChangeAnalysis,
+  Hypotheses,
+  RelatedIncidents,
+} from "../../../components/findings";
 
 function fmt(ts: string | null): string {
   if (!ts) return "—";
@@ -133,6 +138,9 @@ function TraceContent({ id }: { id: string }) {
         ))}
       </section>
 
+      <Hypotheses items={trace.hypotheses} />
+      <RelatedIncidents items={trace.related_incidents} />
+      <ChangeAnalysis items={trace.change_references} />
       <EvidenceList evidence={trace.evidence} />
       <AuditTrail rows={audit} />
     </>
@@ -142,26 +150,29 @@ function TraceContent({ id }: { id: string }) {
 function Plan({ trace }: { trace: InvestigationTrace }) {
   const plan = trace.plan;
   if (!plan) return null;
+  const skipped = plan.skipped ?? plan.deferred ?? [];
   return (
     <section className="panel">
       <h2>Delegation plan</h2>
       <p className="muted sm">
-        The orchestrator records which agents it selected and which it deferred,
-        each with a reason (§6.4).
+        The orchestrator dynamically selects agents from triage output, available
+        integrations, and service metadata — recording selected and skipped agents,
+        each with a reason (§6.4, FR-10).
       </p>
       {(plan.selected ?? []).map((s) => (
         <div className="row" key={`sel-${s.agent_type}`}>
           <span>
-            <span className="pill sm">{s.agent_type}</span> selected
+            <span className="pill sm">{s.agent_type}</span>{" "}
+            <span className="kind fact">selected</span>
           </span>
           <span className="muted sm">{s.reason}</span>
         </div>
       ))}
-      {(plan.deferred ?? []).map((d) => (
-        <div className="row" key={`def-${d.agent_type}`}>
+      {skipped.map((d) => (
+        <div className="row" key={`skip-${d.agent_type}`}>
           <span>
             <span className="pill sm">{d.agent_type}</span>{" "}
-            <span className="muted">deferred</span>
+            <span className="kind note">skipped</span>
           </span>
           <span className="muted sm">{d.reason}</span>
         </div>
@@ -242,7 +253,65 @@ function TaskCard({ task }: { task: AgentTask }) {
       {task.agent_type === "triage" && task.output_data && (
         <TriageOutput output={task.output_data} />
       )}
+      {task.output_data && task.agent_type !== "triage" && (
+        <SpecialistOutput agentType={task.agent_type} output={task.output_data} />
+      )}
     </article>
+  );
+}
+
+// Compact, honest summary of a specialist agent's structured output. The rich
+// detail (hypotheses, related incidents, changes) renders in its own panel; this
+// gives the per-task at-a-glance result in the trace.
+function SpecialistOutput({
+  agentType,
+  output,
+}: {
+  agentType: string;
+  output: Record<string, unknown>;
+}) {
+  const rows: { label: string; value: string }[] = [];
+  if (agentType === "correlation") {
+    rows.push({ label: "related incidents", value: String(output.related_count ?? 0) });
+    rows.push({
+      label: "cascade",
+      value: output.cascade_detected ? "dependency cascade detected" : "none",
+    });
+    if (Array.isArray(output.signals_used) && output.signals_used.length > 0)
+      rows.push({ label: "signals", value: (output.signals_used as string[]).join(", ") });
+  } else if (agentType === "repository") {
+    rows.push({ label: "retrieval", value: String(output.retrieval_mode ?? "none") });
+    rows.push({ label: "changes examined", value: String(output.changes_examined ?? 0) });
+    rows.push({
+      label: "potentially relevant",
+      value: String(output.relevant_change_count ?? 0),
+    });
+  } else if (agentType === "rca") {
+    rows.push({ label: "hypotheses", value: String(output.hypothesis_count ?? 0) });
+    rows.push({
+      label: "competing",
+      value: output.has_competing_hypotheses ? "yes" : "no",
+    });
+  }
+  const rationale =
+    (output.rationale as string) ||
+    (output.limitations as string) ||
+    (output.uncertainty as string) ||
+    "";
+  return (
+    <div style={{ marginTop: 10 }}>
+      {rows.map((r) => (
+        <div className="row" key={r.label} style={{ border: "none", padding: "2px 0" }}>
+          <span className="muted sm">{r.label}</span>
+          <span className="sm">{r.value}</span>
+        </div>
+      ))}
+      {rationale && (
+        <div className="muted sm" style={{ marginTop: 6 }}>
+          {rationale}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -72,6 +72,49 @@ class TaskResultView:
 
 
 @dataclass(frozen=True)
+class CandidateIncidentView:
+    """A scoped, read-only view of another incident the Correlation Agent may link.
+
+    Bounded to the same workspace and a time window around the incident under
+    investigation (§12, §6.7). Carries only the deterministic matching signals the
+    correlation engine compares — fingerprint, trace id, service — never raw
+    payloads (§9.2).
+    """
+
+    id: str
+    title: str
+    service_name: str
+    environment: str | None
+    severity: str
+    status: str
+    fingerprint: str | None
+    # Distinct trace ids seen on this candidate's events (bounded).
+    trace_ids: tuple[str, ...]
+    first_seen_at: str
+    last_seen_at: str
+    event_count: int
+
+
+@dataclass(frozen=True)
+class RepoChangeView:
+    """A read-only view of one retrieved code change (commit/PR) for the incident.
+
+    Fetched by the backend GitHub client (never by the agent — the token stays
+    server-side, §8.2) and size-limited/redacted before it reaches the agent
+    (§6.7). ``changed_at`` is an ISO timestamp string.
+    """
+
+    change_type: str  # "commit" | "pull_request"
+    external_id: str  # sha or PR number
+    title: str | None
+    author: str | None
+    url: str | None
+    changed_at: str | None
+    changed_files: tuple[dict, ...]
+    repo_full_name: str
+
+
+@dataclass(frozen=True)
 class IncidentView:
     id: str
     title: str
@@ -82,6 +125,7 @@ class IncidentView:
     environment: str | None
     service_registered: bool
     event_count: int
+    fingerprint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,6 +179,17 @@ class InvestigationContext:
     evidence: tuple[EvidenceView, ...]
     prior_results: tuple[TaskResultView, ...]
     dependencies: DependencyContext | None = None
+    # Other incidents the Correlation Agent may relate this one to (FR-16).
+    candidate_incidents: tuple[CandidateIncidentView, ...] = ()
+    # Code changes retrieved for the Repository Intelligence Agent (FR-19/20).
+    # Populated by the runner's policy-gated retrieval only for that agent's task;
+    # empty for every other agent.
+    repo_changes: tuple[RepoChangeView, ...] = ()
+    # How ``repo_changes`` were retrieved: "live", "fixture", or None.
+    repo_retrieval_mode: str | None = None
+    # Repository mapped to the incident's service, if any (FR-02) — lets the
+    # orchestrator decide whether to delegate Repository Intelligence (FR-10).
+    repo_full_name: str | None = None
     policy: WorkspacePolicy = field(default_factory=WorkspacePolicy)
 
 
@@ -215,6 +270,70 @@ def _build_dependency_context(
     )
 
 
+# Time window (days) around the incident within which another incident is a
+# correlation candidate. Bounded so the candidate set stays small (§6.7).
+_CANDIDATE_WINDOW_DAYS = 7
+_CANDIDATE_LIMIT = 50
+_CANDIDATE_TRACE_LIMIT = 10
+
+
+def _build_candidate_incidents(
+    db: Session, investigation: Investigation, incident: Incident
+) -> tuple[CandidateIncidentView, ...]:
+    """Other incidents in the workspace near this one in time (FR-16, §12).
+
+    Scoped to the workspace and a time window around the incident; excludes the
+    incident itself. Each candidate carries only the deterministic signals the
+    correlation engine compares (fingerprint, trace ids, service).
+    """
+    from datetime import timedelta
+
+    window = timedelta(days=_CANDIDATE_WINDOW_DAYS)
+    lower = incident.first_seen_at - window
+    upper = incident.last_seen_at + window
+
+    rows = db.scalars(
+        select(Incident)
+        .where(
+            Incident.workspace_id == investigation.workspace_id,
+            Incident.id != incident.id,
+            Incident.last_seen_at >= lower,
+            Incident.first_seen_at <= upper,
+        )
+        .order_by(Incident.last_seen_at.desc())
+        .limit(_CANDIDATE_LIMIT)
+    ).all()
+
+    candidates: list[CandidateIncidentView] = []
+    for row in rows:
+        trace_ids = tuple(
+            t
+            for t in db.scalars(
+                select(Event.trace_id)
+                .where(Event.incident_id == row.id, Event.trace_id.is_not(None))
+                .distinct()
+                .limit(_CANDIDATE_TRACE_LIMIT)
+            ).all()
+            if t
+        )
+        candidates.append(
+            CandidateIncidentView(
+                id=str(row.id),
+                title=row.title,
+                service_name=row.service_name,
+                environment=row.environment,
+                severity=row.severity,
+                status=row.status,
+                fingerprint=row.fingerprint,
+                trace_ids=trace_ids,
+                first_seen_at=row.first_seen_at.isoformat() if row.first_seen_at else "",
+                last_seen_at=row.last_seen_at.isoformat() if row.last_seen_at else "",
+                event_count=row.event_count,
+            )
+        )
+    return tuple(candidates)
+
+
 def build_context(db: Session, investigation: Investigation) -> InvestigationContext:
     """Assemble the scoped shared context for ``investigation`` (FR-12)."""
     incident = db.get(Incident, investigation.incident_id)
@@ -223,10 +342,13 @@ def build_context(db: Session, investigation: Investigation) -> InvestigationCon
     # Dependency relationships are available only when the incident is attributed
     # to a registered service (there is otherwise no node to traverse from).
     dependencies: DependencyContext | None = None
+    repo_full_name: str | None = None
     if incident.service_id is not None:
         dependencies = _build_dependency_context(
             db, investigation.workspace_id, incident.service_id
         )
+        service = db.get(Service, incident.service_id)
+        repo_full_name = service.repo_full_name if service else None
 
     events = db.scalars(
         select(Event)
@@ -262,6 +384,7 @@ def build_context(db: Session, investigation: Investigation) -> InvestigationCon
             environment=incident.environment,
             service_registered=incident.service_id is not None,
             event_count=incident.event_count,
+            fingerprint=incident.fingerprint,
         ),
         events=tuple(_event_view(e) for e in events),
         evidence=tuple(
@@ -283,5 +406,7 @@ def build_context(db: Session, investigation: Investigation) -> InvestigationCon
             for t in results
         ),
         dependencies=dependencies,
+        candidate_incidents=_build_candidate_incidents(db, investigation, incident),
+        repo_full_name=repo_full_name,
         policy=load_workspace_policy(db, investigation.workspace_id),
     )

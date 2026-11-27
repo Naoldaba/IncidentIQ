@@ -48,17 +48,45 @@ def test_trace_endpoint_exposes_completed_triage(client, db_session):
     assert resp.status_code == 200, resp.text
     trace = resp.json()
     assert trace["plan"]["selected"][0]["agent_type"] == "triage"
-    assert len(trace["tasks"]) == 1
-    task = trace["tasks"][0]
-    assert task["agent_type"] == "triage"
-    assert task["status"] == "succeeded"
-    assert task["delegation_reason"]
-    assert task["output_data"]["severity_recommendation"] == "critical"
+    # Phase 4: triage dynamically delegates specialists (correlation, rca) that all
+    # contribute to the one run (AC-7). Repository is skipped (no repo mapped).
+    agent_types = {t["agent_type"] for t in trace["tasks"]}
+    assert {"triage", "correlation", "rca"} <= agent_types
+    triage = next(t for t in trace["tasks"] if t["agent_type"] == "triage")
+    assert triage["status"] == "succeeded"
+    assert triage["delegation_reason"]
+    assert triage["output_data"]["severity_recommendation"] == "critical"
     # Evidence gathered and exposed (FR-25).
-    assert len(trace["evidence"]) == 1
-    # Budget counters are visible/explainable (FR-13, AC-12).
-    assert trace["iterations_used"] == 1
+    assert len(trace["evidence"]) >= 1
+    # Budget counters are visible/explainable (FR-13, AC-12): one iteration per task.
+    assert trace["iterations_used"] == len(trace["tasks"])
     assert trace["max_iterations"] >= 1
+
+
+def test_trace_and_findings_expose_hypotheses(client, db_session):
+    # Phase 4 (§10): the trace and incident-findings endpoints surface ranked
+    # hypotheses and related change/correlation findings.
+    token = register(client, email="findings@acme.example.com")
+    intake = _post_event(client, token)
+    incident_id = intake["incident_id"]
+    engine.drain(db_session, "test-worker")
+
+    inv_id = client.get(
+        f"/api/incidents/{incident_id}/investigations", headers=auth_header(token)
+    ).json()[0]["id"]
+
+    trace = client.get(
+        f"/api/investigations/{inv_id}", headers=auth_header(token)
+    ).json()
+    assert len(trace["hypotheses"]) >= 2
+    assert trace["hypotheses"][0]["rank"] == 1
+    # Facts/hypotheses are distinguishable: each hypothesis carries its evidence map.
+    assert "missing_information" in trace["hypotheses"][0]
+
+    findings = client.get(
+        f"/api/incidents/{incident_id}/findings", headers=auth_header(token)
+    ).json()
+    assert len(findings["hypotheses"]) == len(trace["hypotheses"])
 
 
 def test_audit_endpoint_lists_run_history(client, db_session):

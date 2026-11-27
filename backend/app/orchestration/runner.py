@@ -12,6 +12,7 @@ data intact (§6.5).
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -22,7 +23,15 @@ from app.models.audit import (
     OUTCOME_REJECTED,
     OUTCOME_SUCCESS,
 )
+from app.models.findings import (
+    ChangeReference,
+    Hypothesis,
+    IncidentRelation,
+    VALID_CHANGE_TYPES,
+    VALID_RELATION_TYPES,
+)
 from app.models.investigation import (
+    AGENT_REPOSITORY,
     TASK_FAILED,
     TASK_RETRYING,
     TASK_SKIPPED,
@@ -43,8 +52,13 @@ from app.orchestration.budgets import (
     has_iteration_budget,
 )
 from app.orchestration.context import build_context
-from app.orchestration.orchestrator import maybe_finalize
+from app.orchestration.orchestrator import (
+    DelegationRejected,
+    delegate_after_task,
+    maybe_finalize,
+)
 from app.orchestration.policy import evaluate_tool_request
+from app.orchestration.retrieval import fetch_repo_changes
 from app.logging_config import get_logger
 
 logger = get_logger("incidentiq.runner")
@@ -82,6 +96,101 @@ def _persist_evidence(db: Session, task: AgentTask, result) -> list[str]:
         db.flush()
         ids.append(str(row.id))
     return ids
+
+
+def _persist_findings(db: Session, task: AgentTask, investigation: Investigation, result) -> dict:
+    """Persist the typed domain findings an agent produced (FR-16/20/23/24).
+
+    Agents never write to the DB (§6.3); the runner writes ``IncidentRelation``,
+    ``ChangeReference``, and ``Hypothesis`` rows from the agent's drafts after the
+    output schema has validated. Returns counts for audit metadata.
+    """
+    counts = {"relations": 0, "change_refs": 0, "hypotheses": 0}
+
+    for rel in result.relations:
+        if rel.relation_type not in VALID_RELATION_TYPES:
+            # A bad enum is malformed output — reject the whole task (FR-11).
+            raise OutputSchemaError(
+                f"{task.agent_type} produced an unknown relation_type '{rel.relation_type}'."
+            )
+        try:
+            related_id = uuid.UUID(rel.related_incident_id)
+        except (ValueError, AttributeError):
+            raise OutputSchemaError(
+                f"{task.agent_type} produced an invalid related_incident_id."
+            )
+        db.add(
+            IncidentRelation(
+                workspace_id=task.workspace_id,
+                investigation_id=task.investigation_id,
+                produced_by_task_id=task.id,
+                source_incident_id=investigation.incident_id,
+                related_incident_id=related_id,
+                relation_type=rel.relation_type,
+                confidence=rel.confidence,
+                signals=list(rel.signals),
+                rationale=rel.rationale,
+            )
+        )
+        counts["relations"] += 1
+
+    for ref in result.change_refs:
+        if ref.change_type not in VALID_CHANGE_TYPES:
+            raise OutputSchemaError(
+                f"{task.agent_type} produced an unknown change_type '{ref.change_type}'."
+            )
+        db.add(
+            ChangeReference(
+                workspace_id=task.workspace_id,
+                investigation_id=task.investigation_id,
+                incident_id=investigation.incident_id,
+                produced_by_task_id=task.id,
+                repo_full_name=ref.repo_full_name,
+                change_type=ref.change_type,
+                external_id=ref.external_id,
+                title=ref.title,
+                author=ref.author,
+                url=ref.url,
+                changed_files=list(ref.changed_files),
+                changed_at=_parse_changed_at(ref.changed_at),
+                confidence=ref.confidence,
+                signals=list(ref.signals),
+                correlation_rationale=ref.correlation_rationale,
+                is_proof=False,  # correlation is never proof (FR-20, §13.3)
+            )
+        )
+        counts["change_refs"] += 1
+
+    for hyp in result.hypotheses:
+        db.add(
+            Hypothesis(
+                workspace_id=task.workspace_id,
+                investigation_id=task.investigation_id,
+                incident_id=investigation.incident_id,
+                produced_by_task_id=task.id,
+                rank=hyp.rank,
+                statement=hyp.statement,
+                rationale=hyp.rationale,
+                supporting_evidence=list(hyp.supporting_evidence),
+                contradicting_evidence=list(hyp.contradicting_evidence),
+                missing_information=list(hyp.missing_information),
+                confidence=hyp.confidence,
+            )
+        )
+        counts["hypotheses"] += 1
+
+    return counts
+
+
+def _parse_changed_at(value: str | None):
+    if not value:
+        return None
+    from datetime import datetime
+
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def _evaluate_tool_requests(
@@ -184,6 +293,11 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
     context = build_context(db, investigation)
 
     try:
+        # Repository Intelligence needs external context the backend fetches on its
+        # behalf (the agent never holds a token, §8.2). Policy-gated + budgeted.
+        if task.agent_type == AGENT_REPOSITORY:
+            context = fetch_repo_changes(db, investigation, task, context)
+
         result = agent.run(context)
 
         # Account for model usage + enforce the model-call budget (FR-13).
@@ -200,6 +314,9 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
 
         # Persist evidence and backfill the citations the agent grounds in (FR-25).
         evidence_ids = _persist_evidence(db, task, result)
+        # Persist the typed domain findings (relations/changes/hypotheses) the
+        # agent produced; a bad enum here is malformed output and rejects the task.
+        finding_counts = _persist_findings(db, task, investigation, result)
         output = dict(result.output)
         if "evidence_refs" in output and not output["evidence_refs"]:
             output["evidence_refs"] = evidence_ids
@@ -223,6 +340,7 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
                 "schema_version": agent.schema_version,
                 "evidence_count": len(evidence_ids),
                 "model_calls": result.model_calls,
+                **finding_counts,
             },
             message=result.summary,
         )
@@ -254,7 +372,23 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
     except Exception as exc:  # noqa: BLE001 — transient failure path (FR-35)
         _handle_transient_failure(db, task, investigation, exc)
 
-    maybe_finalize(db, investigation)
+    # On success, let the orchestrator decide what to delegate next (FR-10, §6.4)
+    # before we check for finalization — new tasks keep the run alive.
+    db.refresh(task)
+    investigation = db.get(Investigation, task.investigation_id)
+    if task.status == TASK_SUCCEEDED and investigation is not None:
+        try:
+            delegate_after_task(db, investigation, task)
+        except DelegationRejected as exc:
+            logger.info("Delegation after task %s rejected: %s", task.id, exc)
+            db.rollback()
+        except Exception:  # noqa: BLE001 — delegation must never crash the worker
+            logger.exception("Delegation after task %s failed.", task.id)
+            db.rollback()
+        investigation = db.get(Investigation, task.investigation_id)
+
+    if investigation is not None:
+        maybe_finalize(db, investigation)
     return task
 
 

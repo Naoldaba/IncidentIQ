@@ -20,18 +20,76 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.models.audit import AuditEvent
+from app.models.findings import ChangeReference, Hypothesis, IncidentRelation
 from app.models.incident import Incident
 from app.models.investigation import Investigation
 from app.models.workspace import User
 from app.schemas.investigation import (
     AgentTaskResponse,
     AuditEventResponse,
+    ChangeReferenceResponse,
     EvidenceResponse,
+    HypothesisResponse,
+    InvestigationFindings,
     InvestigationResponse,
     InvestigationTraceResponse,
+    RelatedIncidentResponse,
 )
 
 router = APIRouter(prefix="/api", tags=["investigations"])
+
+
+def _load_findings(db: DbSession, investigation: Investigation) -> InvestigationFindings:
+    """Assemble the Phase 4 findings for one run: relations, changes, hypotheses (§10)."""
+    relations = db.scalars(
+        select(IncidentRelation)
+        .where(IncidentRelation.investigation_id == investigation.id)
+        .order_by(IncidentRelation.confidence.desc())
+    ).all()
+    related_ids = {r.related_incident_id for r in relations}
+    incidents = {
+        inc.id: inc
+        for inc in db.scalars(
+            select(Incident).where(Incident.id.in_(related_ids))
+        ).all()
+    } if related_ids else {}
+    related = [
+        RelatedIncidentResponse(
+            id=r.id,
+            related_incident_id=r.related_incident_id,
+            related_incident_title=(incidents.get(r.related_incident_id).title
+                                    if incidents.get(r.related_incident_id) else None),
+            related_incident_service=(incidents.get(r.related_incident_id).service_name
+                                      if incidents.get(r.related_incident_id) else None),
+            related_incident_severity=(incidents.get(r.related_incident_id).severity
+                                       if incidents.get(r.related_incident_id) else None),
+            related_incident_status=(incidents.get(r.related_incident_id).status
+                                     if incidents.get(r.related_incident_id) else None),
+            relation_type=r.relation_type,
+            confidence=r.confidence,
+            signals=r.signals,
+            rationale=r.rationale,
+            produced_by_task_id=r.produced_by_task_id,
+            created_at=r.created_at,
+        )
+        for r in relations
+    ]
+
+    changes = db.scalars(
+        select(ChangeReference)
+        .where(ChangeReference.investigation_id == investigation.id)
+        .order_by(ChangeReference.confidence.desc())
+    ).all()
+    hypotheses = db.scalars(
+        select(Hypothesis)
+        .where(Hypothesis.investigation_id == investigation.id)
+        .order_by(Hypothesis.rank)
+    ).all()
+    return InvestigationFindings(
+        related_incidents=related,
+        change_references=[ChangeReferenceResponse.model_validate(c) for c in changes],
+        hypotheses=[HypothesisResponse.model_validate(h) for h in hypotheses],
+    )
 
 
 def _get_owned_investigation(
@@ -78,7 +136,39 @@ def get_investigation_trace(
     base = InvestigationResponse.model_validate(investigation).model_dump()
     tasks = [AgentTaskResponse.model_validate(t) for t in investigation.tasks]
     evidence = [EvidenceResponse.model_validate(e) for e in investigation.evidence]
-    return InvestigationTraceResponse(**base, tasks=tasks, evidence=evidence)
+    findings = _load_findings(db, investigation)
+    return InvestigationTraceResponse(
+        **base,
+        tasks=tasks,
+        evidence=evidence,
+        related_incidents=findings.related_incidents,
+        change_references=findings.change_references,
+        hypotheses=findings.hypotheses,
+    )
+
+
+@router.get(
+    "/incidents/{incident_id}/findings",
+    response_model=InvestigationFindings,
+)
+def get_incident_findings(
+    incident_id: uuid.UUID, current_user: CurrentUser, db: DbSession
+) -> InvestigationFindings:
+    """Findings from the incident's most recent investigation run (§10, FR-16/20/23/24)."""
+    incident = db.get(Incident, incident_id)
+    if incident is None or incident.workspace_id != current_user.workspace_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found."
+        )
+    investigation = db.scalar(
+        select(Investigation)
+        .where(Investigation.incident_id == incident_id)
+        .order_by(Investigation.run_number.desc())
+        .limit(1)
+    )
+    if investigation is None:
+        return InvestigationFindings()
+    return _load_findings(db, investigation)
 
 
 @router.get(

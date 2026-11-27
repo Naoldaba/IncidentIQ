@@ -301,7 +301,10 @@ export type Investigation = {
   model_name: string | null;
   plan: {
     strategy?: string;
+    // Agents the orchestrator selected to run, and ones it skipped — each with a
+    // reason (§6.4, FR-10). "deferred" kept for backward compatibility.
     selected?: { agent_type: string; reason: string }[];
+    skipped?: { agent_type: string; reason: string }[];
     deferred?: { agent_type: string; reason: string }[];
   } | null;
   iterations_used: number;
@@ -316,10 +319,65 @@ export type Investigation = {
   created_at: string;
 };
 
+// ---- Phase 4: investigation findings (related incidents, changes, hypotheses) ----
+
+export type RelatedIncident = {
+  id: string;
+  related_incident_id: string;
+  related_incident_title: string | null;
+  related_incident_service: string | null;
+  related_incident_severity: string | null;
+  related_incident_status: string | null;
+  relation_type: string; // duplicate | related | upstream | downstream
+  confidence: number | null; // indicative only
+  signals: string[] | null;
+  rationale: string | null;
+  produced_by_task_id: string | null;
+  created_at: string;
+};
+
+export type ChangeReference = {
+  id: string;
+  repo_full_name: string;
+  change_type: string; // commit | pull_request
+  external_id: string;
+  title: string | null;
+  author: string | null;
+  url: string | null;
+  changed_files: { filename?: string; status?: string }[] | null;
+  changed_at: string | null;
+  confidence: number | null; // indicative only
+  signals: string[] | null;
+  correlation_rationale: string | null;
+  is_proof: boolean; // always false — correlation is never proof
+  produced_by_task_id: string | null;
+  created_at: string;
+};
+
+export type Hypothesis = {
+  id: string;
+  rank: number;
+  statement: string;
+  rationale: string | null;
+  supporting_evidence: string[] | null;
+  contradicting_evidence: string[] | null;
+  missing_information: string[] | null;
+  confidence: number | null; // indicative only
+  status: string;
+  produced_by_task_id: string | null;
+  created_at: string;
+};
+
+export type InvestigationFindings = {
+  related_incidents: RelatedIncident[];
+  change_references: ChangeReference[];
+  hypotheses: Hypothesis[];
+};
+
 export type InvestigationTrace = Investigation & {
   tasks: AgentTask[];
   evidence: Evidence[];
-};
+} & InvestigationFindings;
 
 export type AuditEvent = {
   id: string;

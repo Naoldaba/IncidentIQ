@@ -15,6 +15,7 @@ import {
   EventRecord,
   IncidentDetail,
   Investigation,
+  InvestigationFindings,
   SEVERITIES,
   STATUS_TRANSITIONS,
   TimelineEntry,
@@ -22,6 +23,11 @@ import {
 } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth";
 import { AppShell } from "../../../components/AppShell";
+import {
+  ChangeAnalysis,
+  Hypotheses,
+  RelatedIncidents,
+} from "../../../components/findings";
 
 function fmt(ts: string): string {
   try {
@@ -211,8 +217,39 @@ function DetailContent({ id }: { id: string }) {
       </section>
 
       <InvestigationList incidentId={incident.id} />
+      <Findings incidentId={incident.id} />
       <Timeline entries={incident.timeline} />
       <EventList events={incident.events} />
+    </>
+  );
+}
+
+// Investigation findings for the incident's latest run (§10): AI hypotheses,
+// correlated incidents, and change analysis — each clearly labelled and framed as
+// a signal, not proof. Empty until the worker finishes the investigation.
+function Findings({ incidentId }: { incidentId: string }) {
+  const { token } = useAuth();
+  const [findings, setFindings] = useState<InvestigationFindings | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<InvestigationFindings>(`/api/incidents/${incidentId}/findings`, { token })
+      .then(setFindings)
+      .catch(() => setFindings(null));
+  }, [token, incidentId]);
+
+  if (!findings) return null;
+  const empty =
+    findings.hypotheses.length === 0 &&
+    findings.related_incidents.length === 0 &&
+    findings.change_references.length === 0;
+  if (empty) return null;
+
+  return (
+    <>
+      <Hypotheses items={findings.hypotheses} />
+      <RelatedIncidents items={findings.related_incidents} />
+      <ChangeAnalysis items={findings.change_references} />
     </>
   );
 }

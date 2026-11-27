@@ -19,6 +19,7 @@ from __future__ import annotations
 from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.event import Event, RawPayload
+from app.models.findings import ChangeReference, Hypothesis, IncidentRelation
 from app.models.incident import Incident
 from app.models.integration import Integration
 from app.models.investigation import AgentTask, Evidence, Investigation
@@ -39,4 +40,7 @@ __all__ = [
     "AgentTask",
     "Evidence",
     "AuditEvent",
+    "IncidentRelation",
+    "ChangeReference",
+    "Hypothesis",
 ]

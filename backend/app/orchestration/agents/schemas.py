@@ -65,3 +65,78 @@ class TriageOutput(BaseModel):
         if v not in VALID_SEVERITIES:
             raise ValueError(f"severity_recommendation must be one of {VALID_SEVERITIES}")
         return v
+
+
+class CorrelationOutput(BaseModel):
+    """Correlation Agent result contract (FR-16).
+
+    Summarizes the related/duplicate/cascading links the agent identified; the
+    full per-link detail (type, signals, rationale) is persisted as
+    ``IncidentRelation`` rows the runner writes from the agent's relation drafts.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    related_count: int = Field(ge=0, description="How many related incidents were found.")
+    related_incident_ids: list[str] = Field(
+        default_factory=list, description="Ids of the incidents judged related (FR-16)."
+    )
+    cascade_detected: bool = Field(
+        default=False,
+        description="Whether a dependency-directed (upstream/downstream) link was found.",
+    )
+    signals_used: list[str] = Field(
+        default_factory=list, description="Which deterministic signals matched."
+    )
+    rationale: str = Field(description="How relatedness was determined (observed signals).")
+    confidence_indicative: float = Field(
+        ge=0.0, le=1.0, description="Indicative confidence only; NOT calibrated."
+    )
+    evidence_refs: list[str] = Field(default_factory=list)
+
+
+class RepositoryOutput(BaseModel):
+    """Repository Intelligence Agent result contract (FR-19/20).
+
+    Change impact is presented as a **signal, never proof** (§13.3): the schema
+    carries explicit ``limitations`` and the relevant changes are persisted as
+    ``ChangeReference`` rows (``is_proof`` always false).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    repo_full_name: str | None = Field(default=None)
+    retrieval_mode: str = Field(
+        description="How changes were retrieved: 'live', 'fixture', or 'none'."
+    )
+    changes_examined: int = Field(ge=0)
+    relevant_change_count: int = Field(ge=0)
+    relevant_external_ids: list[str] = Field(default_factory=list)
+    limitations: str = Field(
+        description="Why temporal/technical correlation is not proof of causation."
+    )
+    confidence_indicative: float = Field(ge=0.0, le=1.0)
+    evidence_refs: list[str] = Field(default_factory=list)
+
+
+class RCAOutput(BaseModel):
+    """Root Cause Analysis Agent result contract (FR-23/24).
+
+    The agent produces **ranked competing hypotheses** with supporting,
+    contradicting, and missing evidence; the full detail is persisted as
+    ``Hypothesis`` rows. A hypothesis is never a confirmed cause (§6.6, §6.8).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    hypothesis_count: int = Field(ge=0)
+    has_competing_hypotheses: bool = Field(
+        default=False, description="True when evidence supports more than one explanation."
+    )
+    top_hypothesis: str | None = Field(default=None)
+    ranked_statements: list[str] = Field(default_factory=list)
+    uncertainty: str = Field(
+        description="Explicit statement of what remains unknown (§6.6)."
+    )
+    confidence_indicative: float = Field(ge=0.0, le=1.0)
+    evidence_refs: list[str] = Field(default_factory=list)

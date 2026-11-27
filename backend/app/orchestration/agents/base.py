@@ -46,6 +46,59 @@ class EvidenceDraft:
 
 
 @dataclass(frozen=True)
+class RelationDraft:
+    """An incident relation the Correlation Agent found (FR-16).
+
+    The runner persists it as an ``IncidentRelation`` row. ``related_incident_id``
+    is an incident id the agent read from its scoped candidate set.
+    """
+
+    related_incident_id: str
+    relation_type: str
+    confidence: float | None = None
+    signals: tuple[str, ...] = ()
+    rationale: str | None = None
+
+
+@dataclass(frozen=True)
+class ChangeRefDraft:
+    """A code change the Repository Intelligence Agent linked to the incident (FR-20).
+
+    The runner persists it as a ``ChangeReference``. Correlation is a signal, never
+    proof (§13.3) — the runner always stores ``is_proof=False``.
+    """
+
+    repo_full_name: str
+    change_type: str
+    external_id: str
+    title: str | None = None
+    author: str | None = None
+    url: str | None = None
+    changed_files: tuple[dict, ...] = ()
+    changed_at: str | None = None
+    confidence: float | None = None
+    signals: tuple[str, ...] = ()
+    correlation_rationale: str | None = None
+
+
+@dataclass(frozen=True)
+class HypothesisDraft:
+    """A ranked root-cause hypothesis the RCA Agent produced (FR-23/24).
+
+    The runner persists it as a ``Hypothesis``. Rank 1 = most likely among the
+    competing hypotheses.
+    """
+
+    rank: int
+    statement: str
+    rationale: str | None = None
+    supporting_evidence: tuple[str, ...] = ()
+    contradicting_evidence: tuple[str, ...] = ()
+    missing_information: tuple[str, ...] = ()
+    confidence: float | None = None
+
+
+@dataclass(frozen=True)
 class FollowUpSuggestion:
     """A specialist the agent suggests the orchestrator consider next (§6.4)."""
 
@@ -64,10 +117,19 @@ class ToolRequest:
 
 @dataclass(frozen=True)
 class AgentRunResult:
-    """What an agent returns to the runner. ``output`` is validated by the runner."""
+    """What an agent returns to the runner. ``output`` is validated by the runner.
+
+    Besides ``evidence`` (FR-25), specialist agents may return typed domain-finding
+    drafts the runner persists on their behalf (agents never write to the DB,
+    §6.3): ``relations`` (Correlation → ``IncidentRelation``), ``change_refs``
+    (Repository → ``ChangeReference``), and ``hypotheses`` (RCA → ``Hypothesis``).
+    """
 
     output: dict
     evidence: tuple[EvidenceDraft, ...] = ()
+    relations: tuple[RelationDraft, ...] = ()
+    change_refs: tuple[ChangeRefDraft, ...] = ()
+    hypotheses: tuple[HypothesisDraft, ...] = ()
     follow_up: tuple[FollowUpSuggestion, ...] = ()
     tool_requests: tuple[ToolRequest, ...] = ()
     model_calls: int = 0

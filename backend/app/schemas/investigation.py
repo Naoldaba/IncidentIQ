@@ -52,6 +52,63 @@ class EvidenceResponse(BaseModel):
     created_at: datetime
 
 
+class RelatedIncidentResponse(BaseModel):
+    """A correlation link plus the related incident's summary (FR-16, §10)."""
+
+    id: uuid.UUID  # the IncidentRelation id
+    related_incident_id: uuid.UUID
+    related_incident_title: str | None
+    related_incident_service: str | None
+    related_incident_severity: str | None
+    related_incident_status: str | None
+    relation_type: str
+    confidence: float | None
+    signals: list[str] | None
+    rationale: str | None
+    produced_by_task_id: uuid.UUID | None
+    created_at: datetime
+
+
+class ChangeReferenceResponse(BaseModel):
+    """A code change linked to the incident — never proof (FR-19/20, §10)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    repo_full_name: str
+    change_type: str
+    external_id: str
+    title: str | None
+    author: str | None
+    url: str | None
+    changed_files: list | None
+    changed_at: datetime | None
+    confidence: float | None
+    signals: list[str] | None
+    correlation_rationale: str | None
+    is_proof: bool
+    produced_by_task_id: uuid.UUID | None
+    created_at: datetime
+
+
+class HypothesisResponse(BaseModel):
+    """A ranked competing root-cause hypothesis (FR-23/24, §10)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    rank: int
+    statement: str
+    rationale: str | None
+    supporting_evidence: list[str] | None
+    contradicting_evidence: list[str] | None
+    missing_information: list[str] | None
+    confidence: float | None
+    status: str
+    produced_by_task_id: uuid.UUID | None
+    created_at: datetime
+
+
 class BudgetDimension(BaseModel):
     """Used vs. limit for one budget dimension (explainability, FR-13)."""
 
@@ -84,11 +141,22 @@ class InvestigationResponse(BaseModel):
     created_at: datetime
 
 
+class InvestigationFindings(BaseModel):
+    """The Phase 4 investigation findings surfaced in the trace + incident detail (§10)."""
+
+    related_incidents: list[RelatedIncidentResponse] = []
+    change_references: list[ChangeReferenceResponse] = []
+    hypotheses: list[HypothesisResponse] = []
+
+
 class InvestigationTraceResponse(InvestigationResponse):
-    """Full investigation trace: the run plus its tasks and evidence (§10)."""
+    """Full investigation trace: the run plus its tasks, evidence, and findings (§10)."""
 
     tasks: list[AgentTaskResponse]
     evidence: list[EvidenceResponse]
+    related_incidents: list[RelatedIncidentResponse] = []
+    change_references: list[ChangeReferenceResponse] = []
+    hypotheses: list[HypothesisResponse] = []
 
 
 class AuditEventResponse(BaseModel):
