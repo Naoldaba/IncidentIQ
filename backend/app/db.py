@@ -1,11 +1,14 @@
 """Database engine and session management (SRS §7.1, §9).
 
-PostgreSQL is authoritative for all domain and investigation state. Phase 0 only
-establishes the connection and a liveness check; the schema and migrations land
-in Phase 1. No ORM models are defined here yet.
+PostgreSQL is authoritative for all domain and investigation state. This module
+owns the SQLAlchemy engine, session factory, and a request-scoped session
+dependency. ORM models live under ``app.models`` and share the declarative
+``Base`` defined there; schema changes are applied via Alembic migrations.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterator
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
@@ -41,6 +44,22 @@ def get_session() -> Session:
         get_engine()
     assert _SessionLocal is not None
     return _SessionLocal()
+
+
+def get_db() -> Iterator[Session]:
+    """FastAPI dependency yielding a request-scoped session.
+
+    Commits are explicit in the route handlers; this dependency guarantees the
+    session is always closed and rolls back if an unhandled exception escapes.
+    """
+    session = get_session()
+    try:
+        yield session
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
 
 
 def check_database() -> bool:

@@ -2,10 +2,10 @@
 
 Start with:   uvicorn app.main:app --reload --port 8000   (run from ./backend)
 
-Phase 0 scope: a runnable API skeleton exposing health/status endpoints only.
-Event intake, auth, incident lifecycle, and orchestration arrive in later phases.
-The API and worker are independently startable (SRS §7.4) — this module does not
-import or start the worker.
+Phase 1 scope: health/status endpoints plus authentication, service catalog CRUD,
+and service-dependency CRUD. Event intake, incident lifecycle, and orchestration
+arrive in later phases. The API and worker are independently startable (SRS §7.4)
+— this module does not import or start the worker.
 """
 
 from __future__ import annotations
@@ -16,6 +16,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api import auth as auth_router
+from app.api import dependencies as dependencies_router
+from app.api import services as services_router
 from app.config import get_settings
 from app.db import check_database
 from app.logging_config import configure_logging, get_logger
@@ -59,6 +62,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(auth_router.router)
+app.include_router(services_router.router)
+app.include_router(dependencies_router.router)
 
 
 @app.get("/", tags=["meta"])

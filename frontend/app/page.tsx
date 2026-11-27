@@ -1,57 +1,74 @@
 "use client";
 
+// Overview dashboard (SRS §10). Phase 1 shows the signed-in workspace, live
+// system/integration status, and entry points to the service catalog. Incident
+// list, investigation trace, and the service map arrive in later phases.
+
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
-// Phase 0 base dashboard shell (SRS §10). This is a skeleton that confirms the
-// frontend is wired to the API; real screens (incident list, investigation
-// trace, service map, etc.) arrive in later phases. Secrets never reach the
-// browser — the API returns provider *configuration booleans only* (NFR-01).
+import { apiFetch, Service, SystemStatus } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { AppShell } from "../components/AppShell";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
-
-type Status = {
-  api: string;
-  env: string;
-  database: string;
-  version: string;
-  providers: Record<string, boolean>;
-};
-
-export default function Home() {
-  const [status, setStatus] = useState<Status | null>(null);
-  const [error, setError] = useState<string | null>(null);
+function DashboardContent() {
+  const { user, token } = useAuth();
+  const [status, setStatus] = useState<SystemStatus | null>(null);
+  const [statusError, setStatusError] = useState(false);
+  const [serviceCount, setServiceCount] = useState<number | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/status`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`API responded ${r.status}`);
-        return r.json();
-      })
+    apiFetch<SystemStatus>("/api/status")
       .then(setStatus)
-      .catch((e) => setError(String(e)));
+      .catch(() => setStatusError(true));
   }, []);
 
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<Service[]>("/api/services", { token })
+      .then((s) => setServiceCount(s.length))
+      .catch(() => setServiceCount(null));
+  }, [token]);
+
   return (
-    <main className="shell">
-      <div className="brand">
-        <h1>IncidentIQ</h1>
-        <span className="tag">Phase 0 — skeleton</span>
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Dashboard</h1>
+          <p className="sub">
+            Signed in as {user?.name} ({user?.role})
+          </p>
+        </div>
       </div>
-      <p className="sub">
-        Autonomous incident intelligence platform. This shell confirms the
-        frontend, API, and database are wired together.
-      </p>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Service catalog</h2>
+          <Link href="/services" className="btn ghost sm">
+            Manage services
+          </Link>
+        </div>
+        <div className="row">
+          <span>Registered services</span>
+          <span className="pill">
+            {serviceCount === null ? "—" : serviceCount}
+          </span>
+        </div>
+        <p className="muted">
+          Register the services you monitor and map their dependencies. Event
+          intake and investigations build on this catalog in later phases.
+        </p>
+      </section>
 
       <section className="panel">
         <h2>System status</h2>
-        {error && (
+        {statusError && (
           <div className="row">
             <span>API connection</span>
             <span className="pill warn">unreachable</span>
           </div>
         )}
-        {!error && !status && (
+        {!statusError && !status && (
           <div className="row">
             <span>API connection</span>
             <span className="pill off">checking…</span>
@@ -59,8 +76,8 @@ export default function Home() {
         )}
         {status && (
           <>
-            <StatusRow label="API" value={status.api === "ok"} />
-            <StatusRow label="Database" value={status.database === "ok"} />
+            <StatusRow label="API" ok={status.api === "ok"} />
+            <StatusRow label="Database" ok={status.database === "ok"} />
             <div className="row">
               <span>Environment</span>
               <span className="pill">{status.env}</span>
@@ -70,13 +87,6 @@ export default function Home() {
               <span className="pill">{status.version}</span>
             </div>
           </>
-        )}
-        {error && (
-          <p className="muted">
-            Could not reach {API_BASE}. Start the API with{" "}
-            <code>uvicorn app.main:app --port 8000</code> from{" "}
-            <code>./backend</code>.
-          </p>
         )}
       </section>
 
@@ -92,22 +102,30 @@ export default function Home() {
             </div>
           ))}
           <p className="muted">
-            Providers are optional in Phase 0 — the system is demonstrable with
-            mock fixtures and manual event entry (SRS §8.1).
+            Providers are optional — the system is demonstrable with mock
+            fixtures and manual event entry (SRS §8.1).
           </p>
         </section>
       )}
-    </main>
+    </>
   );
 }
 
-function StatusRow({ label, value }: { label: string; value: boolean }) {
+function StatusRow({ label, ok }: { label: string; ok: boolean }) {
   return (
     <div className="row">
       <span>{label}</span>
-      <span className={`pill ${value ? "ok" : "warn"}`}>
-        {value ? "ok" : "unavailable"}
+      <span className={`pill ${ok ? "ok" : "warn"}`}>
+        {ok ? "ok" : "unavailable"}
       </span>
     </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <AppShell>
+      <DashboardContent />
+    </AppShell>
   );
 }

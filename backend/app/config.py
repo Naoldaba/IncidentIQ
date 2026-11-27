@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     frontend_origins: str = Field(default="http://localhost:3000")
     app_secret: str = Field(default="")
 
+    # --- Authentication / sessions (Phase 1, FR-01) -------------------------
+    # Session (JWT) lifetime. Deliberately bounded; refresh is re-login for the
+    # prototype. The signing key is derived from APP_SECRET (see effective_secret).
+    access_token_expire_minutes: int = Field(default=720)  # 12 hours
+
     # --- Database (REQUIRED) ------------------------------------------------
     database_url: str = Field(
         default="postgresql+psycopg://incidentiq:incidentiq@localhost:5432/incidentiq",
@@ -73,6 +78,23 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
+
+    # Fixed, non-secret development fallback used ONLY when APP_SECRET is blank in
+    # a non-production environment. This keeps the local demo runnable with zero
+    # configuration (AC-20, NFR-08) while production is forced to set a real
+    # secret (see validate_required). It is not a credential — it protects
+    # nothing in a throwaway local database.
+    _DEV_SECRET_FALLBACK = "incidentiq-dev-insecure-secret-change-me"
+
+    @property
+    def effective_secret(self) -> str:
+        """The key material used to sign session tokens and derive the
+        integration-credential encryption key. Never returned to the browser."""
+        return self.app_secret or self._DEV_SECRET_FALLBACK
 
     @property
     def gemini_configured(self) -> bool:
@@ -113,6 +135,11 @@ class Settings(BaseSettings):
         problems: list[str] = []
         if not self.database_url:
             problems.append("DATABASE_URL is required but not set.")
+        # Phase 1 introduces authentication. A real APP_SECRET is mandatory in
+        # production so session tokens and credential encryption are not keyed on
+        # the public dev fallback (FR-01, §8.2). Local/dev runs stay zero-config.
+        if self.is_production and not self.app_secret:
+            problems.append("APP_SECRET is required when APP_ENV=production.")
         return problems
 
 

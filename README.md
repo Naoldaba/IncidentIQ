@@ -7,25 +7,50 @@ risk, and support **human-approved** follow-up actions.
 
 > **Source of truth:** `docs/IncidentIQ_V-2.0.pdf` (SRS v2.0). The phased build
 > plan is in [`IMPLEMENTATION.md`](IMPLEMENTATION.md). This repository is being
-> built phase by phase. **You are looking at the Phase 0 skeleton.**
+> built phase by phase. **Phase 1 (Foundation) is implemented.**
 
 ---
 
-## What Phase 0 delivers
+## What's implemented
 
-A runnable, local-first skeleton — no features yet, just the scaffold the rest of
-the system plugs into:
+**Phase 0 — local-first skeleton**
 
-- **Frontend** (`frontend/`) — Next.js + TypeScript dashboard shell that reports
-  live API / database / integration status.
+- **Frontend** (`frontend/`) — Next.js + TypeScript dashboard shell.
 - **Backend** (`backend/`) — FastAPI **API** process and an **independently
   startable worker** process that share one codebase (SRS §7.4).
-- **Database** — PostgreSQL (via Docker, using the `pgvector` image needed in
-  later phases) — runs locally with no paid cloud service (AC-20, NFR-08).
+- **Database** — PostgreSQL (via Docker, `pgvector` image) — runs locally with no
+  paid cloud service (AC-20, NFR-08).
 - **Config** — server-side env loading + validation; secrets never reach the
   browser (NFR-01).
 - **Fixtures** (`fixtures/`) — mock Sentry/GitHub payloads and a manual-event
   sample so the system is demonstrable without live providers (SRS §8.1).
+
+**Phase 1 — Foundation** (FR-01, FR-02, FR-17, §12, AC-1)
+
+- **Authentication** — register a workspace + owner, sign in, bounded session
+  tokens (JWT); passwords stored only as bcrypt hashes (NFR-01).
+- **Authorization** — every protected operation is scoped to the caller's
+  workspace; cross-workspace access is denied (§12).
+- **Schema + migrations** — Alembic migration for `workspaces`, `users`,
+  `services`, `service_dependencies`, `integrations` (SRS §9.1). Integration
+  credential references are stored **encrypted** server-side (§8.2).
+- **Service catalog CRUD** — register/edit/delete monitored services with an
+  optional repository mapping and criticality (FR-02).
+- **Service dependency CRUD** — record directed dependency edges between services
+  (FR-17; traversal + service map arrive in Phase 3.5).
+- **UI** — sign-in screen, dashboard, and service settings screen (SRS §10).
+
+### Key API endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/register` | — | Create workspace + owner, returns a token |
+| POST | `/api/auth/login` | — | Exchange credentials for a token |
+| GET | `/api/auth/me` | bearer | Current user |
+| GET/POST | `/api/services` | bearer | List / create services |
+| GET/PATCH/DELETE | `/api/services/{id}` | bearer | Read / update / delete a service |
+| GET/POST | `/api/dependencies` | bearer | List / create dependency edges |
+| DELETE | `/api/dependencies/{id}` | bearer | Delete a dependency edge |
 
 ---
 
@@ -62,7 +87,7 @@ GitHub) are optional in Phase 0 — leave them blank to use mock fixtures.
 docker compose up -d db
 ```
 
-### 3. Start the backend API (terminal 1)
+### 3. Install deps and apply database migrations (terminal 1)
 
 ```bash
 cd backend
@@ -70,13 +95,26 @@ python -m venv .venv
 # Windows:  .venv\Scripts\activate
 # macOS/Linux:  source .venv/bin/activate
 pip install -r requirements.txt
+
+# Create the Phase 1 schema (workspaces, users, services, dependencies, integrations):
+alembic upgrade head
+```
+
+The migration reads `DATABASE_URL` from your `.env` (no credentials live in
+`alembic.ini`). To create a new migration after changing a model:
+`alembic revision --autogenerate -m "describe change"`.
+
+### 4. Start the backend API (same terminal)
+
+```bash
 uvicorn app.main:app --reload --port 8000
 ```
 
 Check: <http://localhost:8000/health> → `{"status":"ok"}`, and
-<http://localhost:8000/docs> for the API docs.
+<http://localhost:8000/docs> for the API docs (now including auth, services, and
+dependencies).
 
-### 4. Start the worker (terminal 2) — *independent process*
+### 5. Start the worker (terminal 2) — *independent process*
 
 ```bash
 cd backend
@@ -85,10 +123,10 @@ python -m app.worker
 ```
 
 The worker starts on its own, with no dependency on the API process (SRS §7.4).
-In Phase 0 it is a heartbeat loop that confirms database connectivity; the
+It is currently a heartbeat loop that confirms database connectivity; the
 DB-backed task queue and agents arrive in Phase 3.
 
-### 5. Start the frontend (terminal 3)
+### 6. Start the frontend (terminal 3)
 
 ```bash
 cd frontend
@@ -96,10 +134,10 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>. The dashboard shell shows API, database, and
-integration status.
+Open <http://localhost:3000>. You'll be taken to the sign-in screen — register a
+workspace, then add services and dependencies from the **Services** screen.
 
-### 6. (Optional) Run backend tests
+### 7. (Optional) Run backend tests
 
 ```bash
 cd backend
@@ -151,15 +189,23 @@ When a provider is unavailable, keep using **manual event entry** and the
 .
 ├── backend/              # FastAPI API + worker (Python)
 │   ├── app/
+│   │   ├── api/          # routers (auth, services, dependencies) + shared deps
+│   │   ├── models/       # SQLAlchemy ORM (workspace, service, integration)
+│   │   ├── schemas/      # Pydantic request/response contracts
+│   │   ├── security/     # password hashing, JWT tokens, credential crypto
 │   │   ├── config.py     # env loading + validation (secrets server-side)
 │   │   ├── db.py         # PostgreSQL engine/session + health check
 │   │   ├── main.py       # API process (uvicorn app.main:app)
 │   │   └── worker.py     # worker process (python -m app.worker)
+│   ├── migrations/       # Alembic migration environment + versions/
 │   ├── tests/
+│   ├── alembic.ini
 │   ├── requirements.txt
 │   └── requirements-dev.txt
-├── frontend/             # Next.js + TypeScript dashboard shell
-│   └── app/
+├── frontend/             # Next.js + TypeScript dashboard
+│   ├── app/              # routes: / (dashboard), /signin, /services
+│   ├── components/       # AppShell (nav + auth guard)
+│   └── lib/              # API client + auth context
 ├── fixtures/             # mock Sentry/GitHub payloads + manual event sample
 ├── docs/                 # SRS v2.0 (source of truth)
 ├── docker-compose.yml    # local PostgreSQL (pgvector image)
@@ -173,13 +219,22 @@ When a provider is unavailable, keep using **manual event entry** and the
 
 - **Secrets stay server-side.** Only `NEXT_PUBLIC_*` values reach the browser;
   `/api/status` returns provider **booleans**, never key values (NFR-01, §8.2).
+  Passwords are stored only as bcrypt hashes; integration credentials are stored
+  encrypted (Fernet, keyed from `APP_SECRET`).
+- **`APP_SECRET`** signs session tokens and derives the credential encryption
+  key. It is optional for local dev (a public dev fallback is used, with a
+  warning) but **required when `APP_ENV=production`** — set it to a random value:
+  `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- **Authorization is workspace-scoped.** Every protected endpoint only touches
+  records in the caller's workspace (§12).
 - **Never commit `.env`.** `.gitignore` excludes it; only `*.example` files are
   tracked. Do not commit real credentials (§9.2).
-- The Phase 0 app runs **entirely locally** with no paid service (AC-20, NFR-08).
+- The app runs **entirely locally** with no paid service (AC-20, NFR-08).
 
 ---
 
 ## Next
 
-Phase 1 (Foundation): authentication, workspace/service model + migrations, and
-the service settings UI. See [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
+Phase 2 (Event & incident core): Sentry webhook intake + manual events, event
+normalization and durable persistence, idempotent incident grouping, and the
+incident list/detail UI. See [`IMPLEMENTATION.md`](IMPLEMENTATION.md).

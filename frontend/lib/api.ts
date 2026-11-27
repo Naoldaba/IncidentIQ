@@ -1,0 +1,128 @@
+// Typed API client for the IncidentIQ backend.
+//
+// The browser only ever holds a bearer session token (FR-01); no provider
+// secrets are exposed to the client (NFR-01). The API base URL is the only
+// client-visible config and comes from NEXT_PUBLIC_API_BASE_URL.
+
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+  }
+}
+
+type RequestOptions = {
+  method?: string;
+  token?: string | null;
+  body?: unknown;
+};
+
+/** Extract a human-readable message from a FastAPI error response. */
+function describeError(status: number, payload: unknown): string {
+  if (payload && typeof payload === "object" && "detail" in payload) {
+    const detail = (payload as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+    // Validation errors arrive as a list of {loc, msg, ...}.
+    if (Array.isArray(detail) && detail.length > 0) {
+      const first = detail[0] as { msg?: string; loc?: unknown[] };
+      if (first?.msg) {
+        const field = Array.isArray(first.loc) ? first.loc.at(-1) : undefined;
+        return field ? `${field}: ${first.msg}` : first.msg;
+      }
+    }
+  }
+  return `Request failed (${status}).`;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  { method = "GET", token = null, body }: RequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, `Could not reach the API at ${API_BASE}.`);
+  }
+
+  if (resp.status === 204) return undefined as T;
+
+  let payload: unknown = null;
+  const text = await resp.text();
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+  }
+
+  if (!resp.ok) {
+    throw new ApiError(resp.status, describeError(resp.status, payload));
+  }
+  return payload as T;
+}
+
+// ---- Shared response types (mirror the backend Pydantic schemas) ----
+
+export type AuthUser = {
+  id: string;
+  workspace_id: string;
+  email: string;
+  name: string;
+  role: string;
+  created_at: string;
+};
+
+export type TokenResponse = {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+};
+
+export type Service = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  environment: string;
+  description: string | null;
+  repo_full_name: string | null;
+  repo_url: string | null;
+  criticality: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ServiceDependency = {
+  id: string;
+  workspace_id: string;
+  source_service_id: string;
+  target_service_id: string;
+  dependency_type: string;
+  confidence: number | null;
+  source: string;
+  effective_from: string | null;
+  effective_to: string | null;
+  created_at: string;
+};
+
+export type SystemStatus = {
+  api: string;
+  env: string;
+  database: string;
+  version: string;
+  providers: Record<string, boolean>;
+};
