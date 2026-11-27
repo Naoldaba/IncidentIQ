@@ -7,7 +7,8 @@ risk, and support **human-approved** follow-up actions.
 
 > **Source of truth:** `docs/IncidentIQ_V-2.0.pdf` (SRS v2.0). The phased build
 > plan is in [`IMPLEMENTATION.md`](IMPLEMENTATION.md). This repository is being
-> built phase by phase. **Phase 1 (Foundation) is implemented.**
+> built phase by phase. **Phases 1 (Foundation) and 2 (Event & incident core) are
+> implemented.**
 
 ---
 
@@ -40,6 +41,30 @@ risk, and support **human-approved** follow-up actions.
   (FR-17; traversal + service map arrive in Phase 3.5).
 - **UI** — sign-in screen, dashboard, and service settings screen (SRS §10).
 
+**Phase 2 — Event & incident core** (FR-03–FR-08, FR-18, FR-37, §4.3, §9.2, AC-2/3/4)
+
+- **Sentry webhook intake** — signature-authenticated endpoint that validates the
+  HMAC-SHA256 signature, payload size, and JSON, then normalizes and persists the
+  event (FR-03, FR-04, FR-18, §8.2). Invalid signatures and malformed payloads are
+  rejected with useful errors (AC-3).
+- **Manual event entry** — authenticated submission reusing the **same** intake
+  pipeline as webhooks, so the system is demonstrable without a live provider
+  (FR-03, §4.3, AC-2).
+- **Normalization + durable persistence** — events are stored with timestamps,
+  service, environment, source ids, error details, fingerprint, and trace id
+  **before** any async dispatch (FR-05, NFR-02). The raw payload is stored
+  separately with restricted access, and secret-looking values are redacted (§9.2).
+- **Idempotency** — a repeated delivery (Sentry retry or re-posted manual event)
+  maps onto the existing event via a unique `(workspace, dedup_key)` constraint —
+  no duplicate events or downstream actions (FR-06, NFR-14, AC-4).
+- **Incident grouping** — events sharing service + environment + fingerprint group
+  into one non-terminal incident; a new signal opens a new incident (FR-07).
+- **Lifecycle** — validated `New → Triaging → Investigating → Open → Mitigating →
+  Resolved → Closed` transitions (FR-08).
+- **UI** — incident list with search/filter by service, environment, status,
+  severity, and text (FR-37); incident detail with events, affected service,
+  status, timeline, lifecycle controls, and severity override (SRS §10).
+
 ### Key API endpoints
 
 | Method | Path | Auth | Purpose |
@@ -51,6 +76,19 @@ risk, and support **human-approved** follow-up actions.
 | GET/PATCH/DELETE | `/api/services/{id}` | bearer | Read / update / delete a service |
 | GET/POST | `/api/dependencies` | bearer | List / create dependency edges |
 | DELETE | `/api/dependencies/{id}` | bearer | Delete a dependency edge |
+| POST | `/api/webhooks/sentry/{workspace_id}` | signature | Sentry webhook intake (FR-03/18) |
+| POST | `/api/events` | bearer | Submit a manual event (FR-03, §4.3) |
+| GET | `/api/events/{id}` | bearer | Read a normalized event |
+| GET | `/api/incidents` | bearer | List / filter incidents (FR-37) |
+| GET | `/api/incidents/{id}` | bearer | Incident detail: events + timeline |
+| PATCH | `/api/incidents/{id}/status` | bearer | Lifecycle transition (FR-08) |
+| PATCH | `/api/incidents/{id}/severity` | bearer | Override severity (FR-15) |
+
+**Sentry webhook setup.** Each workspace points its Sentry integration at
+`/api/webhooks/sentry/{workspace_id}` and sets `SENTRY_WEBHOOK_SECRET` so the
+HMAC-SHA256 signature (`Sentry-Hook-Signature` header) is verified. With no secret
+configured, the endpoint accepts **unsigned** payloads for local/mock demos
+(SRS §8.1); configure the secret in any shared or production environment.
 
 ---
 
@@ -96,7 +134,7 @@ python -m venv .venv
 # macOS/Linux:  source .venv/bin/activate
 pip install -r requirements.txt
 
-# Create the Phase 1 schema (workspaces, users, services, dependencies, integrations):
+# Create the schema (Phase 1 foundation + Phase 2 events/incidents):
 alembic upgrade head
 ```
 
@@ -135,7 +173,10 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. You'll be taken to the sign-in screen — register a
-workspace, then add services and dependencies from the **Services** screen.
+workspace, then add services and dependencies from the **Services** screen. On the
+**Incidents** screen you can report an event manually (or send a Sentry webhook to
+`/api/webhooks/sentry/{workspace_id}`) and watch it group into an incident with a
+timeline and lifecycle controls.
 
 ### 7. (Optional) Run backend tests
 
@@ -189,8 +230,10 @@ When a provider is unavailable, keep using **manual event entry** and the
 .
 ├── backend/              # FastAPI API + worker (Python)
 │   ├── app/
-│   │   ├── api/          # routers (auth, services, dependencies) + shared deps
-│   │   ├── models/       # SQLAlchemy ORM (workspace, service, integration)
+│   │   ├── api/          # routers (auth, services, dependencies, webhooks, events, incidents)
+│   │   ├── intake/       # signature verify, redaction, normalization, intake pipeline
+│   │   ├── incidents/    # incident grouping + lifecycle transitions
+│   │   ├── models/       # SQLAlchemy ORM (workspace, service, integration, event, incident)
 │   │   ├── schemas/      # Pydantic request/response contracts
 │   │   ├── security/     # password hashing, JWT tokens, credential crypto
 │   │   ├── config.py     # env loading + validation (secrets server-side)
@@ -203,7 +246,7 @@ When a provider is unavailable, keep using **manual event entry** and the
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/             # Next.js + TypeScript dashboard
-│   ├── app/              # routes: / (dashboard), /signin, /services
+│   ├── app/              # routes: / , /signin, /services, /incidents, /incidents/[id]
 │   ├── components/       # AppShell (nav + auth guard)
 │   └── lib/              # API client + auth context
 ├── fixtures/             # mock Sentry/GitHub payloads + manual event sample
@@ -235,6 +278,8 @@ When a provider is unavailable, keep using **manual event entry** and the
 
 ## Next
 
-Phase 2 (Event & incident core): Sentry webhook intake + manual events, event
-normalization and durable persistence, idempotent incident grouping, and the
-incident list/detail UI. See [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
+Phase 3 (Orchestration foundation): the `Investigation`/`AgentTask`/`Evidence`/
+`AuditEvent` models, a DB-backed task queue consumed by the worker, the
+investigation orchestrator and state machine with execution budgets, the agent
+contract + tool policy layer, and the investigation trace UI. See
+[`IMPLEMENTATION.md`](IMPLEMENTATION.md).

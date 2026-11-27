@@ -13,6 +13,7 @@ import { useAuth } from "../lib/auth";
 
 const NAV = [
   { href: "/", label: "Dashboard" },
+  { href: "/incidents", label: "Incidents" },
   { href: "/services", label: "Services" },
 ];
 
@@ -41,15 +42,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="brand">
             <span className="brand-name">IncidentIQ</span>
             <nav className="nav">
-              {NAV.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={pathname === item.href ? "nav-link active" : "nav-link"}
-                >
-                  {item.label}
-                </Link>
-              ))}
+              {NAV.map((item) => {
+                const active =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={active ? "nav-link active" : "nav-link"}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
             </nav>
           </div>
           <div className="account">

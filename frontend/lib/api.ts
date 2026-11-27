@@ -126,3 +126,95 @@ export type SystemStatus = {
   version: string;
   providers: Record<string, boolean>;
 };
+
+// ---- Phase 2: events & incidents ----
+
+export const INCIDENT_STATUSES = [
+  "New",
+  "Triaging",
+  "Investigating",
+  "Open",
+  "Mitigating",
+  "Resolved",
+  "Closed",
+] as const;
+
+export const SEVERITIES = ["critical", "high", "medium", "low"] as const;
+
+// Allowed lifecycle transitions (mirrors app/models/incident.py VALID_TRANSITIONS,
+// FR-08). Used to offer only valid next statuses in the UI.
+export const STATUS_TRANSITIONS: Record<string, string[]> = {
+  New: ["Triaging", "Investigating", "Closed"],
+  Triaging: ["Investigating", "Open", "Closed"],
+  Investigating: ["Open", "Mitigating", "Resolved", "Closed"],
+  Open: ["Investigating", "Mitigating", "Resolved", "Closed"],
+  Mitigating: ["Open", "Resolved", "Closed"],
+  Resolved: ["Open", "Closed"],
+  Closed: ["Open"],
+};
+
+export type Incident = {
+  id: string;
+  workspace_id: string;
+  service_id: string | null;
+  title: string;
+  description: string | null;
+  severity: string;
+  status: string;
+  service_name: string;
+  environment: string | null;
+  fingerprint: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  event_count: number;
+  parent_incident_id: string | null;
+  assignee_id: string | null;
+  origin: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EventRecord = {
+  id: string;
+  incident_id: string | null;
+  service_id: string | null;
+  source: string;
+  event_type: string;
+  external_id: string | null;
+  title: string;
+  level: string | null;
+  culprit: string | null;
+  service_name: string;
+  environment: string | null;
+  release: string | null;
+  platform: string | null;
+  error_type: string | null;
+  error_message: string | null;
+  stack_trace: string | null;
+  fingerprint: string | null;
+  trace_id: string | null;
+  occurred_at: string;
+  created_at: string;
+};
+
+export type TimelineEntry = {
+  kind: string;
+  timestamp: string;
+  title: string;
+  detail: string | null;
+  source: string | null;
+};
+
+export type IncidentDetail = Incident & {
+  events: EventRecord[];
+  timeline: TimelineEntry[];
+};
+
+export type IntakeResult = {
+  event_id: string;
+  incident_id: string;
+  incident_status: string;
+  incident_severity: string;
+  deduplicated: boolean;
+  incident_created: boolean;
+};

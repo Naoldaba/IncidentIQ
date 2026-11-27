@@ -9,7 +9,10 @@ The ``get_db`` dependency is overridden to use the test session.
 
 from __future__ import annotations
 
+import json
+import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,9 +20,18 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.config import get_settings
 from app.db import get_db
 from app.main import app
 from app.models import Base
+
+# Repo-root fixtures directory (shared with the frontend/demo). Loading the same
+# payloads the system ships with keeps the tests honest about real shapes.
+FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
+
+
+def load_fixture(relative_path: str) -> dict:
+    return json.loads((FIXTURES_DIR / relative_path).read_text(encoding="utf-8"))
 
 
 @pytest.fixture()
@@ -72,3 +84,31 @@ def register(client: TestClient, *, email: str, workspace: str = "Acme SRE") -> 
 
 def auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def workspace_id(client: TestClient, token: str) -> str:
+    """Return the authenticated user's workspace id (needed for webhook URLs)."""
+    resp = client.get("/api/auth/me", headers=auth_header(token))
+    assert resp.status_code == 200, resp.text
+    return resp.json()["workspace_id"]
+
+
+@pytest.fixture()
+def sentry_secret() -> Iterator[str]:
+    """Configure a Sentry webhook secret so signature enforcement is active.
+
+    ``get_settings`` is cached, so we set the env var and clear the cache around
+    the test (environment variables take priority over the .env file).
+    """
+    secret = "whsec_test_abc123"
+    previous = os.environ.get("SENTRY_WEBHOOK_SECRET")
+    os.environ["SENTRY_WEBHOOK_SECRET"] = secret
+    get_settings.cache_clear()
+    try:
+        yield secret
+    finally:
+        if previous is None:
+            os.environ.pop("SENTRY_WEBHOOK_SECRET", None)
+        else:
+            os.environ["SENTRY_WEBHOOK_SECRET"] = previous
+        get_settings.cache_clear()

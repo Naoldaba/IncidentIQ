@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { apiFetch, Service, SystemStatus } from "../lib/api";
+import { apiFetch, Incident, Service, SystemStatus } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { AppShell } from "../components/AppShell";
 
@@ -16,6 +16,7 @@ function DashboardContent() {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [statusError, setStatusError] = useState(false);
   const [serviceCount, setServiceCount] = useState<number | null>(null);
+  const [incidents, setIncidents] = useState<Incident[] | null>(null);
 
   useEffect(() => {
     apiFetch<SystemStatus>("/api/status")
@@ -28,7 +29,13 @@ function DashboardContent() {
     apiFetch<Service[]>("/api/services", { token })
       .then((s) => setServiceCount(s.length))
       .catch(() => setServiceCount(null));
+    apiFetch<Incident[]>("/api/incidents", { token })
+      .then(setIncidents)
+      .catch(() => setIncidents(null));
   }, [token]);
+
+  const openIncidents =
+    incidents?.filter((i) => i.status !== "Resolved" && i.status !== "Closed") ?? [];
 
   return (
     <>
@@ -40,6 +47,29 @@ function DashboardContent() {
           </p>
         </div>
       </div>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Incidents</h2>
+          <Link href="/incidents" className="btn ghost sm">
+            View incidents
+          </Link>
+        </div>
+        <div className="row">
+          <span>Open incidents</span>
+          <span className="pill warn">
+            {incidents === null ? "—" : openIncidents.length}
+          </span>
+        </div>
+        <div className="row">
+          <span>Total tracked</span>
+          <span className="pill">{incidents === null ? "—" : incidents.length}</span>
+        </div>
+        <p className="muted">
+          Incidents are grouped from Sentry webhooks and manual entry, then
+          investigated by the agent workflow in later phases.
+        </p>
+      </section>
 
       <section className="panel">
         <div className="panel-head">

@@ -394,6 +394,104 @@ a {
   border-color: #ff6b6b;
 }
 
+/* ------------------------------------------------------------------ *
+ * Phase 2: incident status pills, timeline, event cards
+ * ------------------------------------------------------------------ */
+
+.pill.sm {
+  font-size: 0.72rem;
+  padding: 1px 8px;
+}
+
+/* Lifecycle status pills (FR-08). New/Triaging are neutral; active states warm;
+   Resolved positive; Closed muted. */
+.pill.status-new,
+.pill.status-triaging {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.pill.status-investigating,
+.pill.status-open,
+.pill.status-mitigating {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.pill.status-resolved {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.pill.status-closed {
+  color: var(--muted);
+}
+
+.link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+.mono {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+/* Timeline (SRS §10 incident detail) */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.timeline-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.timeline-item:last-child {
+  border-bottom: none;
+}
+.timeline-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+.timeline-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Event cards (observed facts) */
+.event-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 12px;
+}
+.event-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.stack {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.78rem;
+  overflow-x: auto;
+  white-space: pre;
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
 @media (max-width: 640px) {
   .form.grid2,
   .form.grid3 {
