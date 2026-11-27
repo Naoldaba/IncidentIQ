@@ -14,6 +14,7 @@ import {
   ApiError,
   EventRecord,
   IncidentDetail,
+  Investigation,
   SEVERITIES,
   STATUS_TRANSITIONS,
   TimelineEntry,
@@ -209,9 +210,66 @@ function DetailContent({ id }: { id: string }) {
         </div>
       </section>
 
+      <InvestigationList incidentId={incident.id} />
       <Timeline entries={incident.timeline} />
       <EventList events={incident.events} />
     </>
+  );
+}
+
+function statusPill(status: string): string {
+  const s = status.toLowerCase().replace(/\s+/g, "-");
+  return `pill inv-${s}`;
+}
+
+function InvestigationList({ incidentId }: { incidentId: string }) {
+  const { token } = useAuth();
+  const [runs, setRuns] = useState<Investigation[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<Investigation[]>(`/api/incidents/${incidentId}/investigations`, { token })
+      .then(setRuns)
+      .catch((err) =>
+        setError(err instanceof ApiError ? err.message : "Failed to load investigations."),
+      );
+  }, [token, incidentId]);
+
+  return (
+    <section className="panel">
+      <h2>Investigations</h2>
+      <p className="muted sm">
+        Each new incident is investigated by the orchestrator (AC-5). Open a run to
+        see its agent trace, evidence, and audit trail.
+      </p>
+      {error && <div className="alert">{error}</div>}
+      {runs && runs.length === 0 && (
+        <p className="muted">
+          No investigation yet — the worker creates one shortly after intake.
+        </p>
+      )}
+      {runs &&
+        runs.map((run) => (
+          <Link
+            key={run.id}
+            href={`/investigations/${run.id}`}
+            className="link"
+            style={{ display: "block", marginTop: 8 }}
+          >
+            <div className="row">
+              <span>
+                <strong>Run #{run.run_number}</strong>{" "}
+                <span className={statusPill(run.status)}>{run.status}</span>
+              </span>
+              <span className="muted sm">{fmt(run.created_at)}</span>
+            </div>
+            {run.final_summary && (
+              <div className="muted sm">{run.final_summary}</div>
+            )}
+          </Link>
+        ))}
+    </section>
   );
 }
 

@@ -6,8 +6,9 @@ Postgres deployment and the in-memory SQLite used by the unit tests.
 
 Phase 1 introduces the foundation entities: ``Workspace``, ``User``, ``Service``,
 ``ServiceDependency``, and ``Integration``. Phase 2 adds the event/incident core:
-``RawPayload``, ``Event``, and ``Incident``. Later phases add investigations,
-evidence, risk assessments, and audit records.
+``RawPayload``, ``Event``, and ``Incident``. Phase 3 adds the orchestration core:
+``Investigation``, ``AgentTask``, ``Evidence``, and ``AuditEvent``. Later phases
+add risk assessments, remediation plans, and knowledge records.
 
 Importing this package registers every model on ``Base.metadata`` so Alembic and
 ``create_all`` see the full schema.
@@ -15,10 +16,12 @@ Importing this package registers every model on ``Base.metadata`` so Alembic and
 
 from __future__ import annotations
 
+from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.event import Event, RawPayload
 from app.models.incident import Incident
 from app.models.integration import Integration
+from app.models.investigation import AgentTask, Evidence, Investigation
 from app.models.service import Service, ServiceDependency
 from app.models.workspace import User, Workspace
 
@@ -32,4 +35,8 @@ __all__ = [
     "RawPayload",
     "Event",
     "Incident",
+    "Investigation",
+    "AgentTask",
+    "Evidence",
+    "AuditEvent",
 ]

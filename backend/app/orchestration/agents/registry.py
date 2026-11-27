@@ -1,0 +1,28 @@
+"""Agent registry — maps an agent type to its implementation (NFR-12).
+
+Adding a new agent is a registry entry plus a module; the incident lifecycle and
+orchestrator do not change (NFR-12, §7.4). Phase 3 registers only the stub Triage
+agent — the orchestrator can *plan* the full roster (recording the others as
+skipped with a reason), but only registered agents actually run.
+"""
+
+from __future__ import annotations
+
+from app.orchestration.agents.base import Agent
+from app.orchestration.agents.triage import TriageAgent
+
+# Instantiated once; agents are stateless (investigation state lives in the DB,
+# §7.4), so a shared instance is safe.
+AGENT_REGISTRY: dict[str, Agent] = {
+    TriageAgent.agent_type: TriageAgent(),
+}
+
+
+def is_implemented(agent_type: str) -> bool:
+    """True if ``agent_type`` has a runnable implementation this phase."""
+    return agent_type in AGENT_REGISTRY
+
+
+def get_agent(agent_type: str) -> Agent:
+    """Return the agent implementation, or raise ``KeyError`` if unregistered."""
+    return AGENT_REGISTRY[agent_type]

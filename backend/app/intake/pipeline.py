@@ -33,6 +33,7 @@ from app.logging_config import get_logger
 from app.models.event import Event, RawPayload
 from app.models.incident import Incident
 from app.models.service import Service
+from app.orchestration.orchestrator import create_investigation
 
 logger = get_logger("incidentiq.intake")
 
@@ -159,8 +160,20 @@ def ingest(
         created,
     )
 
-    # Phase 3 hook: enqueue an investigation run for ``incident`` here. Intake
-    # must never block on agent completion before acknowledging (NFR-04).
+    # --- Phase 3: enqueue an investigation for a newly created incident ------
+    # The event is already durably persisted and committed above (NFR-02), so a
+    # failure to enqueue here can never lose it. Enqueuing is two cheap inserts
+    # (a Queued Investigation + an audit row), not agent work, so intake still
+    # acknowledges promptly (NFR-04); the worker does the async investigation.
+    if created:
+        try:
+            create_investigation(db, incident)
+        except Exception:  # noqa: BLE001 — enqueue is best-effort; never lose the event
+            db.rollback()
+            logger.exception(
+                "Failed to enqueue investigation for incident %s; event is safe.",
+                incident.id,
+            )
 
     return IntakeResult(
         event=event, incident=incident, deduplicated=False, incident_created=created

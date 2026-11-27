@@ -53,6 +53,19 @@ class Settings(BaseSettings):
 
     # --- Worker -------------------------------------------------------------
     worker_poll_interval_seconds: float = Field(default=5.0)
+    # Stable identifier for this worker process, recorded when it claims a task so
+    # the audit trail shows which worker ran what (FR-34). Defaults to host+pid.
+    worker_id: str = Field(default="")
+
+    # --- Investigation execution budgets (Phase 3, FR-13, §6.8, NFR-13) -----
+    # Per-investigation ceilings the orchestrator enforces so a run cannot loop or
+    # spend unboundedly. Copied onto each Investigation row at creation.
+    investigation_max_iterations: int = Field(default=10)
+    investigation_max_model_calls: int = Field(default=20)
+    investigation_max_tool_calls: int = Field(default=30)
+    investigation_max_duration_seconds: int = Field(default=300)
+    # Default bounded retries for a transient task failure (FR-35, NFR-03).
+    agent_task_max_retries: int = Field(default=2)
 
     # --- AI provider: Gemini (optional) -------------------------------------
     gemini_api_key: str = Field(default="")

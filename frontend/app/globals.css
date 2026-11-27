@@ -498,3 +498,122 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * Phase 3: investigation trace (SRS §10)
+ * ------------------------------------------------------------------ */
+
+/* Investigation lifecycle pills (§6.5). Running/planning warm, Queued neutral,
+   Completed positive, Failed red, Partially Completed warm, Cancelled muted. */
+.pill.inv-queued,
+.pill.inv-planning {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.pill.inv-running,
+.pill.inv-awaiting-evidence,
+.pill.inv-awaiting-approval,
+.pill.inv-partially-completed {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.pill.inv-completed {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.pill.inv-failed {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+}
+.pill.inv-cancelled {
+  color: var(--muted);
+}
+
+/* Agent task status pills. */
+.pill.task-queued,
+.pill.task-retrying {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.pill.task-running {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.pill.task-succeeded {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.pill.task-failed {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+}
+.pill.task-skipped,
+.pill.task-cancelled {
+  color: var(--muted);
+}
+
+/* Information-kind tags (§10): visually distinguish observed facts, AI
+   hypotheses, and recommendations so users never mistake one for another. */
+.kind {
+  display: inline-block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+.kind.fact {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.kind.hypothesis {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.kind.recommendation {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.kind.note {
+  color: var(--muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+
+.task-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 10px;
+  background: var(--bg);
+}
+.task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Budget meters (FR-13 explainability). */
+.meter {
+  height: 6px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.meter.over > span {
+  background: #ff6b6b;
+}

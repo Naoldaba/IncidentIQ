@@ -4,9 +4,10 @@ Start with:   uvicorn app.main:app --reload --port 8000   (run from ./backend)
 
 Phase 1 scope: health/status endpoints plus authentication, service catalog CRUD,
 and service-dependency CRUD. Phase 2 adds event intake (Sentry webhook + manual
-submission), incident grouping, and the incident lifecycle. Orchestration and
-investigations arrive in later phases. The API and worker are independently
-startable (SRS §7.4) — this module does not import or start the worker.
+submission), incident grouping, and the incident lifecycle. Phase 3 adds the
+read-only investigation trace + audit endpoints; investigations are created by
+intake and advanced asynchronously by the worker. The API and worker are
+independently startable (SRS §7.4) — this module does not import or start the worker.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from app.api import auth as auth_router
 from app.api import dependencies as dependencies_router
 from app.api import events as events_router
 from app.api import incidents as incidents_router
+from app.api import investigations as investigations_router
 from app.api import services as services_router
 from app.api import webhooks as webhooks_router
 from app.config import get_settings
@@ -74,6 +76,7 @@ app.include_router(dependencies_router.router)
 app.include_router(webhooks_router.router)
 app.include_router(events_router.router)
 app.include_router(incidents_router.router)
+app.include_router(investigations_router.router)
 
 
 @app.get("/", tags=["meta"])

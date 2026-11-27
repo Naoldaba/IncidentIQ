@@ -218,3 +218,83 @@ export type IntakeResult = {
   deduplicated: boolean;
   incident_created: boolean;
 };
+
+// ---- Phase 3: investigations, agent tasks, evidence, audit ----
+//
+// These mirror app/schemas/investigation.py. The trace surfaces agent activity
+// transparently (§10) — task summaries, status, delegation rationale, evidence —
+// and never exposes hidden chain-of-thought or sensitive prompts.
+
+export type AgentTask = {
+  id: string;
+  agent_type: string;
+  parent_task_id: string | null;
+  status: string;
+  delegation_reason: string | null;
+  schema_version: string | null;
+  retry_count: number;
+  max_retries: number;
+  error_details: string | null;
+  duration_ms: number | null;
+  input_data: Record<string, unknown> | null;
+  output_data: Record<string, unknown> | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+};
+
+export type Evidence = {
+  id: string;
+  source_type: string;
+  source_reference: string;
+  content_summary: string | null;
+  relevance_rationale: string | null;
+  redaction_status: string;
+  produced_by_task_id: string | null;
+  created_at: string;
+};
+
+export type Investigation = {
+  id: string;
+  incident_id: string;
+  run_number: number;
+  status: string;
+  final_summary: string | null;
+  model_provider: string | null;
+  model_name: string | null;
+  plan: {
+    strategy?: string;
+    selected?: { agent_type: string; reason: string }[];
+    deferred?: { agent_type: string; reason: string }[];
+  } | null;
+  iterations_used: number;
+  model_calls_used: number;
+  tool_calls_used: number;
+  max_iterations: number;
+  max_model_calls: number;
+  max_tool_calls: number;
+  max_duration_seconds: number;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
+
+export type InvestigationTrace = Investigation & {
+  tasks: AgentTask[];
+  evidence: Evidence[];
+};
+
+export type AuditEvent = {
+  id: string;
+  actor_kind: string;
+  actor_id: string | null;
+  actor_label: string | null;
+  operation: string;
+  target_type: string | null;
+  target_id: string | null;
+  outcome: string;
+  correlation_id: string | null;
+  metadata: Record<string, unknown> | null;
+  message: string | null;
+  created_at: string;
+};
