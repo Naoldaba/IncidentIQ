@@ -17,3 +17,9 @@ httpx==0.28.1
 bcrypt==4.2.1
 PyJWT==2.10.1
 cryptography==44.0.0
+
+# --- Phase 3.5: service dependency graph layer (SRS §7.1, FR-17) ---
+# Upstream/downstream traversal and relationship analysis over the persisted
+# PostgreSQL adjacency model. NetworkX is built on demand from the rows and holds
+# no state of its own.
+networkx==3.4.2

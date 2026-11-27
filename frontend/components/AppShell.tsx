@@ -15,6 +15,7 @@ const NAV = [
   { href: "/", label: "Dashboard" },
   { href: "/incidents", label: "Incidents" },
   { href: "/services", label: "Services" },
+  { href: "/service-map", label: "Service map" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

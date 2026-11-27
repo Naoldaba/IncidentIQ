@@ -34,6 +34,8 @@ from app.models.investigation import (
     Investigation,
     TASK_SUCCEEDED,
 )
+from app.models.service import Service
+from app.orchestration.dependency_graph import load_workspace_graph, neighborhood
 from app.orchestration.policy import WorkspacePolicy
 
 
@@ -83,6 +85,46 @@ class IncidentView:
 
 
 @dataclass(frozen=True)
+class DependencyRelation:
+    """One directed dependency edge touching the incident's service (FR-17)."""
+
+    service_name: str
+    environment: str | None
+    dependency_type: str
+    # "depends_on"      → the incident service relies on ``service_name``
+    #                     (a candidate upstream cause);
+    # "depended_on_by"  → ``service_name`` relies on the incident service
+    #                     (a candidate blast-radius target).
+    direction: str
+
+
+DIRECTION_DEPENDS_ON = "depends_on"
+DIRECTION_DEPENDED_ON_BY = "depended_on_by"
+
+
+@dataclass(frozen=True)
+class DependencyContext:
+    """Scoped dependency relationships of the incident's registered service.
+
+    Exposed to the orchestrator's shared context (FR-12) so the Phase 4 Correlation
+    Agent can reason over dependency relationships (FR-16) and the Phase 5 risk
+    engine can derive its dependency-impact factor (§4.7). Direct relationships are
+    listed by name; transitive reach is summarised as counts to keep the context
+    bounded (§6.7). ``None`` on the context when the incident's service is not
+    registered (there is then no node to traverse from).
+    """
+
+    service_id: str
+    # Services the incident's service relies on (direct successors).
+    dependencies: tuple[DependencyRelation, ...]
+    # Services that rely on the incident's service (direct predecessors).
+    dependents: tuple[DependencyRelation, ...]
+    # Full transitive reach (includes direct), for blast-radius / cause scope.
+    transitive_dependency_count: int
+    transitive_dependent_count: int
+
+
+@dataclass(frozen=True)
 class InvestigationContext:
     """Immutable, scoped snapshot handed to an agent (FR-12)."""
 
@@ -92,6 +134,7 @@ class InvestigationContext:
     events: tuple[EventView, ...]
     evidence: tuple[EvidenceView, ...]
     prior_results: tuple[TaskResultView, ...]
+    dependencies: DependencyContext | None = None
     policy: WorkspacePolicy = field(default_factory=WorkspacePolicy)
 
 
@@ -122,10 +165,68 @@ def _event_view(event: Event) -> EventView:
     )
 
 
+def _build_dependency_context(
+    db: Session, workspace_id: uuid.UUID, service_id: uuid.UUID
+) -> DependencyContext:
+    """Resolve the incident service's dependency relationships by name (FR-17).
+
+    Builds the workspace dependency graph (NetworkX), traverses the neighbourhood of
+    ``service_id``, and maps the neighbouring node ids back to service names/types.
+    Scoped to the workspace throughout (§12).
+    """
+    graph = load_workspace_graph(db, workspace_id)
+    hood = neighborhood(graph, str(service_id))
+
+    # Name/environment lookup for every service in the workspace (one query).
+    services = db.scalars(select(Service).where(Service.workspace_id == workspace_id)).all()
+    by_id = {str(s.id): s for s in services}
+
+    def _relation(neighbor_id: str, direction: str) -> DependencyRelation | None:
+        svc = by_id.get(neighbor_id)
+        if svc is None:
+            return None
+        if direction == DIRECTION_DEPENDS_ON:
+            dep_type = graph.get_edge_data(str(service_id), neighbor_id)
+        else:
+            dep_type = graph.get_edge_data(neighbor_id, str(service_id))
+        return DependencyRelation(
+            service_name=svc.name,
+            environment=svc.environment,
+            dependency_type=(dep_type or {}).get("dependency_type", "depends-on"),
+            direction=direction,
+        )
+
+    dependencies = tuple(
+        rel
+        for nid in hood.direct_dependencies
+        if (rel := _relation(nid, DIRECTION_DEPENDS_ON)) is not None
+    )
+    dependents = tuple(
+        rel
+        for nid in hood.direct_dependents
+        if (rel := _relation(nid, DIRECTION_DEPENDED_ON_BY)) is not None
+    )
+    return DependencyContext(
+        service_id=str(service_id),
+        dependencies=dependencies,
+        dependents=dependents,
+        transitive_dependency_count=len(hood.transitive_dependencies),
+        transitive_dependent_count=len(hood.transitive_dependents),
+    )
+
+
 def build_context(db: Session, investigation: Investigation) -> InvestigationContext:
     """Assemble the scoped shared context for ``investigation`` (FR-12)."""
     incident = db.get(Incident, investigation.incident_id)
     assert incident is not None  # investigation FK guarantees the incident exists
+
+    # Dependency relationships are available only when the incident is attributed
+    # to a registered service (there is otherwise no node to traverse from).
+    dependencies: DependencyContext | None = None
+    if incident.service_id is not None:
+        dependencies = _build_dependency_context(
+            db, investigation.workspace_id, incident.service_id
+        )
 
     events = db.scalars(
         select(Event)
@@ -181,5 +282,6 @@ def build_context(db: Session, investigation: Investigation) -> InvestigationCon
             )
             for t in results
         ),
+        dependencies=dependencies,
         policy=load_workspace_policy(db, investigation.workspace_id),
     )

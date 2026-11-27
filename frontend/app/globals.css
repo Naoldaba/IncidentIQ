@@ -617,3 +617,115 @@ a {
 .meter.over > span {
   background: #ff6b6b;
 }
+
+/* ------------------------------------------------------------------ *
+ * Phase 3.5: service map (SRS §10, FR-17)
+ * ------------------------------------------------------------------ */
+
+.svc-map {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 8px;
+}
+
+/* Dependency edges (source → target = "source depends on target"). */
+.svc-edge {
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+.svc-edge.active {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+/* Arrowhead inherits each edge's stroke colour (active edges → accent).
+   The first declaration is a fallback for engines without context-stroke. */
+.svc-arrow {
+  fill: var(--border);
+  fill: context-stroke;
+}
+
+/* Service nodes. Clickable; highlight class is set by traversal state. */
+.svc-node {
+  cursor: pointer;
+}
+.svc-node circle {
+  fill: var(--bg);
+  stroke: var(--border);
+  stroke-width: 2;
+}
+.svc-node:hover circle {
+  stroke: var(--accent);
+}
+.svc-node:focus-visible {
+  outline: none;
+}
+.svc-node:focus-visible circle {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.svc-node.selected circle {
+  stroke: var(--warn);
+  stroke-width: 3;
+  fill: rgba(240, 180, 41, 0.12);
+}
+/* A service the selected one relies on (candidate upstream cause). */
+.svc-node.dependency circle {
+  stroke: var(--accent);
+  fill: rgba(91, 141, 239, 0.12);
+}
+/* A service that relies on the selected one (blast radius). */
+.svc-node.dependent circle {
+  stroke: var(--ok);
+  fill: rgba(55, 211, 153, 0.12);
+}
+.svc-label {
+  fill: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+.svc-sublabel {
+  fill: var(--muted);
+  font-size: 0.64rem;
+  pointer-events: none;
+}
+
+/* Neighbourhood detail (two columns under the map). */
+.hood {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.hood-col h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hood-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hood-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hood-list li:last-child {
+  border-bottom: none;
+}
+
+@media (max-width: 640px) {
+  .hood {
+    grid-template-columns: 1fr;
+  }
+}

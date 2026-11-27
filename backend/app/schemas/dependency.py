@@ -59,3 +59,61 @@ class DependencyResponse(BaseModel):
     effective_from: datetime | None
     effective_to: datetime | None
     created_at: datetime
+
+
+# --- Phase 3.5: traversal & service-map views (FR-17, SRS §7.1, §10) ---------
+
+
+class GraphNode(BaseModel):
+    """A service node in the dependency graph (for the service map, §10)."""
+
+    id: uuid.UUID
+    name: str
+    environment: str
+    criticality: str | None
+
+
+class GraphEdge(BaseModel):
+    """A directed dependency edge (source depends on target)."""
+
+    source_service_id: uuid.UUID
+    target_service_id: uuid.UUID
+    dependency_type: str
+
+
+class DependencyGraphResponse(BaseModel):
+    """The workspace dependency graph plus analysis for the service map (FR-17).
+
+    ``cycles`` lists any dependency cycles (each a list of service ids); the UI can
+    flag them because a cycle complicates root-cause and blast-radius reasoning.
+    """
+
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    cycles: list[list[uuid.UUID]]
+
+
+class NeighborRef(BaseModel):
+    """A neighbouring service in a traversal result. ``dependency_type`` is set
+    only for *direct* edges; it is ``None`` for transitively-reached services."""
+
+    id: uuid.UUID
+    name: str
+    environment: str
+    dependency_type: str | None = None
+
+
+class ServiceNeighborhoodResponse(BaseModel):
+    """Upstream/downstream traversal for one service (FR-17).
+
+    * ``dependencies`` — services this one relies on (candidate upstream causes).
+    * ``dependents``   — services that rely on this one (candidate blast radius).
+
+    ``transitive_*`` are the full reachable sets (they include the direct members).
+    """
+
+    service_id: uuid.UUID
+    direct_dependencies: list[NeighborRef]
+    transitive_dependencies: list[NeighborRef]
+    direct_dependents: list[NeighborRef]
+    transitive_dependents: list[NeighborRef]

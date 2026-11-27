@@ -119,6 +119,43 @@ export type ServiceDependency = {
   created_at: string;
 };
 
+// ---- Phase 3.5: dependency graph traversal + service map (FR-17, §10) ----
+
+export type GraphNode = {
+  id: string;
+  name: string;
+  environment: string;
+  criticality: string | null;
+};
+
+export type GraphEdge = {
+  source_service_id: string;
+  target_service_id: string;
+  dependency_type: string;
+};
+
+export type DependencyGraph = {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  // Each inner list is a set of service ids forming a dependency cycle.
+  cycles: string[][];
+};
+
+export type NeighborRef = {
+  id: string;
+  name: string;
+  environment: string;
+  dependency_type: string | null;
+};
+
+export type ServiceNeighborhood = {
+  service_id: string;
+  direct_dependencies: NeighborRef[]; // services this one relies on
+  transitive_dependencies: NeighborRef[];
+  direct_dependents: NeighborRef[]; // services that rely on this one
+  transitive_dependents: NeighborRef[];
+};
+
 export type SystemStatus = {
   api: string;
   env: string;
