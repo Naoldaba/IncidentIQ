@@ -31,6 +31,7 @@ from app.models.findings import (
     VALID_RELATION_TYPES,
 )
 from app.models.investigation import (
+    AGENT_HISTORICAL,
     AGENT_REPOSITORY,
     TASK_FAILED,
     TASK_RETRYING,
@@ -58,6 +59,7 @@ from app.orchestration.orchestrator import (
     maybe_finalize,
 )
 from app.orchestration.policy import evaluate_tool_request
+from app.orchestration.knowledge_retrieval import fetch_historical_matches
 from app.orchestration.retrieval import fetch_repo_changes
 from app.logging_config import get_logger
 
@@ -297,6 +299,11 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
         # behalf (the agent never holds a token, §8.2). Policy-gated + budgeted.
         if task.agent_type == AGENT_REPOSITORY:
             context = fetch_repo_changes(db, investigation, task, context)
+
+        # Historical Intelligence needs knowledge-base context pre-fetched by the
+        # backend (FR-21, §6.3). The agent never touches the DB.
+        if task.agent_type == AGENT_HISTORICAL:
+            context = fetch_historical_matches(db, investigation, task, context)
 
         result = agent.run(context)
 

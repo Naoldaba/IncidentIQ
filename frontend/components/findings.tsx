@@ -7,7 +7,7 @@
 
 import Link from "next/link";
 
-import { ChangeReference, Hypothesis, RelatedIncident } from "../lib/api";
+import { ChangeReference, HistoricalMatch, Hypothesis, RelatedIncident } from "../lib/api";
 
 function fmt(ts: string | null): string {
   if (!ts) return "—";
@@ -110,6 +110,61 @@ export function RelatedIncidents({ items }: { items: RelatedIncident[] }) {
             {(r.signals ?? []).join(", ")} · {confidencePct(r.confidence)}
           </span>
         </div>
+      ))}
+    </section>
+  );
+}
+
+// Similar historical incidents from the knowledge base (FR-21, AC-10).
+export function HistoricalMatches({ items }: { items: HistoricalMatch[] }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <section className="panel">
+      <h2>
+        Historical matches ({items.length}){" "}
+        <span className="kind fact">knowledge base</span>
+      </h2>
+      <p className="muted sm">
+        Similar past incidents from approved knowledge records. Source references and
+        resolution summaries help inform the current investigation.
+      </p>
+      {items.map((m) => (
+        <article key={m.record_id} className="task-card">
+          <div className="task-head">
+            <strong>{m.title}</strong>
+            <span className="muted sm">
+              similarity {confidencePct(m.similarity)}
+            </span>
+          </div>
+          <div className="muted sm" style={{ marginTop: 4 }}>
+            <span className="pill sm">{m.service_name}</span>
+            <span className={`pill sev-${m.severity}`}>{m.severity}</span>
+            {m.incident_type && <span className="pill sm">{m.incident_type}</span>}
+            {m.environment && <span className="muted"> · {m.environment}</span>}
+          </div>
+          {m.root_cause && (
+            <div style={{ marginTop: 8 }}>
+              <span className="kind hypothesis">root cause</span>
+              <div className="muted sm">{m.root_cause}</div>
+            </div>
+          )}
+          {m.resolution && (
+            <div style={{ marginTop: 8 }}>
+              <span className="kind recommendation">resolution</span>
+              <div className="muted sm">{m.resolution}</div>
+            </div>
+          )}
+          {m.summary && (
+            <div className="muted sm" style={{ marginTop: 6, fontSize: 12 }}>
+              {m.summary.length > 300 ? m.summary.slice(0, 300) + "…" : m.summary}
+            </div>
+          )}
+          <div className="muted sm" style={{ marginTop: 4 }}>
+            <Link href={`/incidents/${m.source_incident_id}`} className="link sm">
+              View source incident →
+            </Link>
+          </div>
+        </article>
       ))}
     </section>
   );

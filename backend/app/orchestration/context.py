@@ -169,6 +169,30 @@ class DependencyContext:
 
 
 @dataclass(frozen=True)
+class HistoricalMatchView:
+    """A read-only view of one similar historical incident (FR-21).
+
+    Pre-fetched by the runner from the knowledge service so the Historical
+    Intelligence Agent can reason over matches without DB access (§6.3).
+    """
+
+    record_id: str
+    source_incident_id: str
+    title: str
+    summary: str
+    root_cause: str | None
+    resolution: str | None
+    service_name: str
+    environment: str | None
+    severity: str
+    incident_type: str | None
+    similarity: float
+    service_match: bool
+    severity_match: bool
+    type_match: bool
+
+
+@dataclass(frozen=True)
 class InvestigationContext:
     """Immutable, scoped snapshot handed to an agent (FR-12)."""
 
@@ -190,6 +214,10 @@ class InvestigationContext:
     # Repository mapped to the incident's service, if any (FR-02) — lets the
     # orchestrator decide whether to delegate Repository Intelligence (FR-10).
     repo_full_name: str | None = None
+    # Historical matches retrieved for the Historical Intelligence Agent (FR-21).
+    # Populated by the runner's knowledge retrieval only for that agent's task.
+    historical_matches: tuple[HistoricalMatchView, ...] = ()
+    knowledge_retrieval_mode: str | None = None
     policy: WorkspacePolicy = field(default_factory=WorkspacePolicy)
 
 

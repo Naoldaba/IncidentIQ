@@ -23,6 +23,7 @@ from app.api import dependencies as dependencies_router
 from app.api import events as events_router
 from app.api import incidents as incidents_router
 from app.api import investigations as investigations_router
+from app.api import knowledge as knowledge_router
 from app.api import risk as risk_router
 from app.api import services as services_router
 from app.api import webhooks as webhooks_router
@@ -79,6 +80,7 @@ app.include_router(events_router.router)
 app.include_router(incidents_router.router)
 app.include_router(investigations_router.router)
 app.include_router(risk_router.router)
+app.include_router(knowledge_router.router)
 
 
 @app.get("/", tags=["meta"])

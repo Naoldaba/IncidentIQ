@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from app.orchestration.agents.base import Agent
 from app.orchestration.agents.correlation import CorrelationAgent
+from app.orchestration.agents.historical import HistoricalIntelligenceAgent
 from app.orchestration.agents.rca import RootCauseAnalysisAgent
 from app.orchestration.agents.repository import RepositoryIntelligenceAgent
 from app.orchestration.agents.triage import TriageAgent
@@ -22,6 +23,7 @@ AGENT_REGISTRY: dict[str, Agent] = {
     TriageAgent.agent_type: TriageAgent(),
     CorrelationAgent.agent_type: CorrelationAgent(),
     RepositoryIntelligenceAgent.agent_type: RepositoryIntelligenceAgent(),
+    HistoricalIntelligenceAgent.agent_type: HistoricalIntelligenceAgent(),
     RootCauseAnalysisAgent.agent_type: RootCauseAnalysisAgent(),
 }
 

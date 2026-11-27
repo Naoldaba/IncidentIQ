@@ -368,16 +368,64 @@ export type Hypothesis = {
   created_at: string;
 };
 
+export type HistoricalMatch = {
+  record_id: string;
+  source_incident_id: string;
+  title: string;
+  summary: string;
+  root_cause: string | null;
+  resolution: string | null;
+  service_name: string;
+  environment: string | null;
+  severity: string;
+  incident_type: string | null;
+  similarity: number; // indicative only
+  has_embedding: boolean;
+};
+
 export type InvestigationFindings = {
   related_incidents: RelatedIncident[];
   change_references: ChangeReference[];
   hypotheses: Hypothesis[];
+  historical_matches: HistoricalMatch[];
 };
 
 export type InvestigationTrace = Investigation & {
   tasks: AgentTask[];
   evidence: Evidence[];
 } & InvestigationFindings;
+
+// ---- Phase 6: knowledge base (FR-21/22, §9.2) ----
+
+export type KnowledgeRecord = {
+  id: string;
+  workspace_id: string;
+  source_incident_id: string;
+  investigation_id: string | null;
+  status: string; // draft | approved | retired
+  title: string;
+  summary: string;
+  root_cause: string | null;
+  resolution: string | null;
+  lessons_learned: string | null;
+  service_name: string;
+  environment: string | null;
+  severity: string;
+  incident_type: string | null;
+  tags: string[] | null;
+  source_event_count: number | null;
+  source_resolved_at: string | null;
+  approved_by_user_id: string | null;
+  approved_at: string | null;
+  has_embedding: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SimilarRecord = {
+  record: KnowledgeRecord;
+  similarity: number;
+};
 
 // ---- Phase 5: risk assessment & priority (FR-39/40, §4.7, NFR-15) ----
 

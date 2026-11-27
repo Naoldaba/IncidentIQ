@@ -49,6 +49,7 @@ from app.models.investigation import (
 )
 from app.orchestration.audit import record_audit
 from app.orchestration.context import build_context
+from app.orchestration.knowledge_retrieval import resolve_knowledge_retrieval
 from app.orchestration.retrieval import resolve_repo_retrieval
 from app.orchestration.states import transition_investigation
 from app.risk.service import calculate_risk as _calculate_risk
@@ -58,7 +59,7 @@ logger = get_logger("incidentiq.orchestrator")
 
 # Specialists selected (dynamically) in the first wave after triage; RCA is
 # delegated in a second wave once these complete so it reasons over their evidence.
-WAVE1_SPECIALISTS = (AGENT_CORRELATION, AGENT_REPOSITORY)
+WAVE1_SPECIALISTS = (AGENT_CORRELATION, AGENT_REPOSITORY, AGENT_HISTORICAL)
 
 
 class DelegationRejected(RuntimeError):
@@ -322,13 +323,21 @@ def _delegate_specialists(
     else:
         skipped.append({"agent_type": AGENT_REPOSITORY, "reason": repo_plan.reason})
 
+    # --- Historical Intelligence: when the knowledge base has approved records --
+    knowledge_plan = resolve_knowledge_retrieval(db, investigation.workspace_id)
+    if knowledge_plan.available:
+        hist_reason = (
+            f"Knowledge base has {knowledge_plan.record_count} approved record(s); "
+            "retrieving similar historical incidents (FR-21)."
+        )
+        selected.append({"agent_type": AGENT_HISTORICAL, "reason": hist_reason})
+        to_enqueue.append((AGENT_HISTORICAL, hist_reason))
+    else:
+        skipped.append(
+            {"agent_type": AGENT_HISTORICAL, "reason": knowledge_plan.reason}
+        )
+
     # --- Later-phase agents: recorded as skipped with an honest reason -------
-    skipped.append(
-        {
-            "agent_type": AGENT_HISTORICAL,
-            "reason": "Requires the Phase 6 historical knowledge base (pgvector).",
-        }
-    )
     skipped.append(
         {
             "agent_type": AGENT_REMEDIATION,
@@ -563,6 +572,14 @@ def _compose_summary(
         parts.append(
             f"Repository intelligence flagged {repository['relevant_change_count']} "
             "potentially relevant change(s) (not proof of cause)."
+        )
+    historical = _succeeded_output(db, investigation.id, AGENT_HISTORICAL)
+    if historical and historical.get("match_count"):
+        n = historical["match_count"]
+        top = historical.get("top_match_title", "")
+        parts.append(
+            f"Historical intelligence found {n} similar past incident(s)"
+            + (f"; top match: '{top}'." if top else ".")
         )
     rca = _succeeded_output(db, investigation.id, AGENT_RCA)
     if rca and rca.get("top_hypothesis"):

@@ -23,3 +23,9 @@ cryptography==44.0.0
 # PostgreSQL adjacency model. NetworkX is built on demand from the rows and holds
 # no state of its own.
 networkx==3.4.2
+
+# --- Phase 6: vector retrieval for historical intelligence (SRS §7.1, §8) ---
+# pgvector extension support for SQLAlchemy. Embedding storage + semantic
+# retrieval for historical incidents/postmortems (FR-21, FR-22). Runs locally
+# without a paid managed service (§8.1).
+pgvector==0.3.6

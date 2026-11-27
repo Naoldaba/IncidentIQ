@@ -141,12 +141,30 @@ class InvestigationResponse(BaseModel):
     created_at: datetime
 
 
+class HistoricalMatchResponse(BaseModel):
+    """A similar historical incident surfaced in the investigation (FR-21, §10)."""
+
+    record_id: uuid.UUID
+    source_incident_id: uuid.UUID
+    title: str
+    summary: str
+    root_cause: str | None
+    resolution: str | None
+    service_name: str
+    environment: str | None
+    severity: str
+    incident_type: str | None
+    similarity: float
+    has_embedding: bool = True
+
+
 class InvestigationFindings(BaseModel):
-    """The Phase 4 investigation findings surfaced in the trace + incident detail (§10)."""
+    """The investigation findings surfaced in the trace + incident detail (§10)."""
 
     related_incidents: list[RelatedIncidentResponse] = []
     change_references: list[ChangeReferenceResponse] = []
     hypotheses: list[HypothesisResponse] = []
+    historical_matches: list[HistoricalMatchResponse] = []
 
 
 class InvestigationTraceResponse(InvestigationResponse):
@@ -157,6 +175,7 @@ class InvestigationTraceResponse(InvestigationResponse):
     related_incidents: list[RelatedIncidentResponse] = []
     change_references: list[ChangeReferenceResponse] = []
     hypotheses: list[HypothesisResponse] = []
+    historical_matches: list[HistoricalMatchResponse] = []
 
 
 class AuditEventResponse(BaseModel):

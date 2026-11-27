@@ -22,13 +22,15 @@ from app.api.deps import CurrentUser, DbSession
 from app.models.audit import AuditEvent
 from app.models.findings import ChangeReference, Hypothesis, IncidentRelation
 from app.models.incident import Incident
-from app.models.investigation import Investigation
+from app.models.investigation import Investigation, AgentTask, AGENT_HISTORICAL, TASK_SUCCEEDED
+from app.models.knowledge import KnowledgeRecord
 from app.models.workspace import User
 from app.schemas.investigation import (
     AgentTaskResponse,
     AuditEventResponse,
     ChangeReferenceResponse,
     EvidenceResponse,
+    HistoricalMatchResponse,
     HypothesisResponse,
     InvestigationFindings,
     InvestigationResponse,
@@ -85,10 +87,48 @@ def _load_findings(db: DbSession, investigation: Investigation) -> Investigation
         .where(Hypothesis.investigation_id == investigation.id)
         .order_by(Hypothesis.rank)
     ).all()
+    # Historical matches — read from the Historical agent's output + knowledge records.
+    historical_matches: list[HistoricalMatchResponse] = []
+    hist_task = db.scalar(
+        select(AgentTask).where(
+            AgentTask.investigation_id == investigation.id,
+            AgentTask.agent_type == AGENT_HISTORICAL,
+            AgentTask.status == TASK_SUCCEEDED,
+        )
+    )
+    if hist_task and hist_task.output_data:
+        matched_ids = hist_task.output_data.get("matched_record_ids", [])
+        for rid_str in matched_ids:
+            try:
+                rid = uuid.UUID(rid_str)
+            except (ValueError, AttributeError):
+                continue
+            rec = db.get(KnowledgeRecord, rid)
+            if rec is None:
+                continue
+            similarity = hist_task.output_data.get("top_match_similarity", 0.0)
+            historical_matches.append(
+                HistoricalMatchResponse(
+                    record_id=rec.id,
+                    source_incident_id=rec.source_incident_id,
+                    title=rec.title,
+                    summary=rec.summary[:500],
+                    root_cause=rec.root_cause,
+                    resolution=rec.resolution,
+                    service_name=rec.service_name,
+                    environment=rec.environment,
+                    severity=rec.severity,
+                    incident_type=rec.incident_type,
+                    similarity=similarity or 0.0,
+                    has_embedding=rec.embedding is not None,
+                )
+            )
+
     return InvestigationFindings(
         related_incidents=related,
         change_references=[ChangeReferenceResponse.model_validate(c) for c in changes],
         hypotheses=[HypothesisResponse.model_validate(h) for h in hypotheses],
+        historical_matches=historical_matches,
     )
 
 
@@ -144,6 +184,7 @@ def get_investigation_trace(
         related_incidents=findings.related_incidents,
         change_references=findings.change_references,
         hypotheses=findings.hypotheses,
+        historical_matches=findings.historical_matches,
     )
 
 

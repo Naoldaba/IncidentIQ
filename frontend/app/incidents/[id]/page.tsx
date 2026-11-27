@@ -25,6 +25,7 @@ import { useAuth } from "../../../lib/auth";
 import { AppShell } from "../../../components/AppShell";
 import {
   ChangeAnalysis,
+  HistoricalMatches,
   Hypotheses,
   RelatedIncidents,
 } from "../../../components/findings";
@@ -244,13 +245,15 @@ function Findings({ incidentId }: { incidentId: string }) {
   const empty =
     findings.hypotheses.length === 0 &&
     findings.related_incidents.length === 0 &&
-    findings.change_references.length === 0;
+    findings.change_references.length === 0 &&
+    (findings.historical_matches ?? []).length === 0;
   if (empty) return null;
 
   return (
     <>
       <Hypotheses items={findings.hypotheses} />
       <RelatedIncidents items={findings.related_incidents} />
+      <HistoricalMatches items={findings.historical_matches ?? []} />
       <ChangeAnalysis items={findings.change_references} />
     </>
   );

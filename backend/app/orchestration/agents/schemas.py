@@ -140,3 +140,35 @@ class RCAOutput(BaseModel):
     )
     confidence_indicative: float = Field(ge=0.0, le=1.0)
     evidence_refs: list[str] = Field(default_factory=list)
+
+
+class HistoricalOutput(BaseModel):
+    """Historical Intelligence Agent result contract (FR-21).
+
+    Summarizes similar historical incidents retrieved via metadata filters +
+    semantic similarity. Source references point to ``KnowledgeRecord`` rows.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    match_count: int = Field(ge=0, description="How many similar records were found.")
+    top_match_title: str | None = Field(
+        default=None, description="Title of the most similar historical incident."
+    )
+    top_match_similarity: float | None = Field(
+        default=None, ge=0.0, le=1.0, description="Indicative similarity; NOT calibrated."
+    )
+    matched_record_ids: list[str] = Field(
+        default_factory=list, description="Knowledge record ids of the matches."
+    )
+    has_resolution_guidance: bool = Field(
+        default=False, description="Whether any match has a recorded resolution."
+    )
+    retrieval_mode: str = Field(
+        description="How matches were retrieved: 'search', 'fixture', or 'none'."
+    )
+    rationale: str = Field(description="How similarity was determined (signals cited).")
+    confidence_indicative: float = Field(
+        ge=0.0, le=1.0, description="Indicative confidence only; NOT calibrated."
+    )
+    evidence_refs: list[str] = Field(default_factory=list)

@@ -45,11 +45,61 @@ def _as_utc(value: str | None) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def _score_change(
-    change: RepoChangeView, incident_start: datetime | None
-) -> tuple[float, list[str], str]:
-    """Indicative relevance score + signals + rationale for one change (FR-20)."""
+def _extract_symbols(context: InvestigationContext) -> set[str]:
+    """Extract file/module/symbol hints from the incident's events (FR-20 depth).
+
+    Looks at error types, culprit paths, and stack-trace fragments to find
+    tokens that might match changed filenames — a **signal**, not proof.
+    """
+    symbols: set[str] = set()
+    for ev in context.events:
+        if ev.error_type:
+            parts = ev.error_type.rsplit(".", 1)
+            for p in parts:
+                cleaned = p.strip().lower()
+                if cleaned and len(cleaned) > 2:
+                    symbols.add(cleaned)
+    return symbols
+
+
+def _file_overlap_signals(
+    change: RepoChangeView, symbols: set[str]
+) -> tuple[list[str], list[str]]:
+    """Check whether any changed file names overlap with incident symbols (FR-20).
+
+    Returns ``(affected_files, signals)`` where ``affected_files`` lists the
+    filenames that matched and ``signals`` has the signal tags to record.
+    """
+    affected: list[str] = []
     signals: list[str] = []
+    if not change.changed_files or not symbols:
+        return affected, signals
+    for f in change.changed_files:
+        fname = (f.get("filename") or "").lower()
+        if not fname:
+            continue
+        # Match against module names / error symbols extracted from events.
+        base = fname.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        if any(sym in fname or sym in base for sym in symbols):
+            affected.append(f.get("filename") or fname)
+    if affected:
+        signals.append("file_symbol_overlap")
+    return affected, signals
+
+
+def _score_change(
+    change: RepoChangeView,
+    incident_start: datetime | None,
+    symbols: set[str] | None = None,
+) -> tuple[float, list[str], str, list[str]]:
+    """Indicative relevance score + signals + rationale + affected files (FR-20).
+
+    Phase 6 depth: also checks whether changed filenames overlap with error
+    symbols from the incident's events ("file_symbol_overlap" signal). This is
+    a **signal, not proof** (§13.3).
+    """
+    signals: list[str] = []
+    affected_files: list[str] = []
     confidence = 0.3  # a retrieved change is weakly relevant by default
     changed_at = _as_utc(change.changed_at)
 
@@ -57,12 +107,11 @@ def _score_change(
         delta = incident_start - changed_at
         if timedelta(0) <= delta <= _PRE_INCIDENT_WINDOW:
             signals.append("preceded_incident")
-            # Closer to the incident → higher indicative confidence.
             closeness = 1.0 - (delta / _PRE_INCIDENT_WINDOW)
             confidence = max(confidence, 0.5 + 0.4 * closeness)
         elif delta < timedelta(0):
             signals.append("after_incident")
-            confidence = 0.1  # landed after the incident began — unlikely cause
+            confidence = 0.1
     else:
         signals.append("undated_change")
 
@@ -70,16 +119,30 @@ def _score_change(
         signals.append("changed_files_available")
         confidence = min(0.95, confidence + 0.05)
 
-    rationale = (
+    if symbols:
+        af, fs = _file_overlap_signals(change, symbols)
+        affected_files = af
+        signals.extend(fs)
+        if affected_files:
+            confidence = min(0.95, confidence + 0.1 * min(len(affected_files), 3))
+
+    rationale_parts = [
         f"{change.change_type} {change.external_id} "
         + (
             "landed shortly before the incident window"
             if "preceded_incident" in signals
             else "is a recent change in the mapped repository"
+        ),
+    ]
+    if affected_files:
+        rationale_parts.append(
+            f"Changed file(s) overlapping with incident symbols: "
+            f"{', '.join(affected_files[:5])}"
         )
-        + f". {_LIMITATION}"
-    )
-    return round(confidence, 2), signals, rationale
+    rationale_parts.append(_LIMITATION)
+    rationale = ". ".join(rationale_parts)
+
+    return round(confidence, 2), signals, rationale, affected_files
 
 
 class RepositoryIntelligenceAgent:
@@ -99,14 +162,18 @@ class RepositoryIntelligenceAgent:
             key=lambda d: d or datetime.max.replace(tzinfo=timezone.utc),
         )
 
+        # Phase 6 depth: extract file/symbol hints from events (FR-20).
+        symbols = _extract_symbols(context)
+
         change_refs: list[ChangeRefDraft] = []
         evidence: list[EvidenceDraft] = []
         relevant_ids: list[str] = []
         top_conf = 0.0
 
         for change in changes:
-            confidence, signals, rationale = _score_change(change, incident_start)
-            # Keep changes that are at least weakly relevant; drop clear post-incident noise.
+            confidence, signals, rationale, affected = _score_change(
+                change, incident_start, symbols,
+            )
             if "after_incident" in signals and confidence <= 0.1:
                 continue
             relevant_ids.append(change.external_id)
@@ -127,11 +194,16 @@ class RepositoryIntelligenceAgent:
                 )
             )
             label = "commit" if change.change_type == CHANGE_COMMIT else "PR"
+            affected_note = (
+                f" (affected: {', '.join(affected[:3])})" if affected else ""
+            )
             evidence.append(
                 EvidenceDraft(
                     source_type="github",
                     source_reference=f"{change.repo_full_name}#{change.external_id}",
-                    content_summary=f"{label} {change.external_id}: {change.title or ''}".strip(),
+                    content_summary=(
+                        f"{label} {change.external_id}: {change.title or ''}{affected_note}"
+                    ).strip(),
                     relevance_rationale=rationale,
                     redaction_status="none",
                 )

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 from app.models.investigation import (
     AGENT_CORRELATION,
+    AGENT_HISTORICAL,
     AGENT_REPOSITORY,
     AGENT_RCA,
     AGENT_TRIAGE,
@@ -61,11 +62,13 @@ class RootCauseAnalysisAgent:
         triage = _prior(context, AGENT_TRIAGE)
         correlation = _prior(context, AGENT_CORRELATION)
         repository = _prior(context, AGENT_REPOSITORY)
+        historical = _prior(context, AGENT_HISTORICAL)
 
         error_types = sorted({e.error_type for e in context.events if e.error_type})
         event_evidence = _evidence_ids(context, "event")
         github_evidence = _evidence_ids(context, "github")
         incident_evidence = _evidence_ids(context, "incident")
+        knowledge_evidence = _evidence_ids(context, "knowledge_record")
 
         candidates: list[_Candidate] = []
 
@@ -149,7 +152,44 @@ class RootCauseAnalysisAgent:
             )
         )
 
-        # --- (4) Transient / infrastructure condition (genuine alternative) --
+        # --- (4) Known pattern from historical incidents (Phase 6, FR-21) -----
+        hist_matches = int((historical or {}).get("match_count", 0) or 0)
+        has_hist_resolution = bool((historical or {}).get("has_resolution_guidance"))
+        if hist_matches > 0:
+            hist_title = (historical or {}).get("top_match_title", "unknown")
+            candidates.append(
+                _Candidate(
+                    statement=(
+                        f"This incident matches a known historical pattern "
+                        f"('{hist_title}')."
+                    ),
+                    rationale=(
+                        f"Historical intelligence found {hist_matches} similar past "
+                        f"incident(s)"
+                        + (
+                            " with resolution guidance available."
+                            if has_hist_resolution
+                            else "; no resolution was recorded for the matches."
+                        )
+                    ),
+                    supporting=(
+                        (["historical similarity match"] + knowledge_evidence)
+                        if knowledge_evidence
+                        else ["historical similarity match"]
+                    ),
+                    contradicting=(
+                        []
+                        if has_hist_resolution
+                        else ["No confirmed resolution from past matches."]
+                    ),
+                    missing=[
+                        "Confirmation that the historical root cause applies here.",
+                    ],
+                    score=0.65 if has_hist_resolution else 0.4,
+                )
+            )
+
+        # --- (5) Transient / infrastructure condition (genuine alternative) --
         candidates.append(
             _Candidate(
                 statement="A transient or infrastructure condition caused the errors.",
@@ -186,7 +226,9 @@ class RootCauseAnalysisAgent:
         meaningful = [c for c in candidates if c.score >= 0.3]
         has_competing = len(meaningful) >= 2
 
-        all_evidence_ids = sorted(set(event_evidence + github_evidence + incident_evidence))
+        all_evidence_ids = sorted(set(
+            event_evidence + github_evidence + incident_evidence + knowledge_evidence
+        ))
 
         uncertainty = (
             "These are ranked candidate explanations, not a confirmed root cause. "
