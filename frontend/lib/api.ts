@@ -490,6 +490,78 @@ export const FACTOR_LABELS: Record<string, string> = {
   dependency_impact: "Dependency Impact",
 };
 
+// ---- Phase 7: response & reporting (FR-26/27/28/29/32) ----
+
+export type RemediationPlan = {
+  id: string;
+  incident_id: string;
+  investigation_id: string;
+  title: string;
+  description: string;
+  expected_benefit: string | null;
+  risk_assessment: string | null;
+  prerequisites: string[] | null;
+  verification_steps: string[] | null;
+  rollback_considerations: string | null;
+  rank: number;
+  confidence: number | null;
+  status: string;
+  produced_by_task_id: string | null;
+  created_at: string;
+};
+
+export type ActionLog = {
+  id: string;
+  incident_id: string;
+  investigation_id: string | null;
+  action_type: string;
+  action_details: Record<string, unknown>;
+  decision: string;
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+  decision_rationale: string | null;
+  execution_outcome: string;
+  execution_error: string | null;
+  external_reference: string | null;
+  external_url: string | null;
+  created_at: string;
+};
+
+export type IncidentNote = {
+  id: string;
+  incident_id: string;
+  author_id: string;
+  kind: string; // note | correction | resolution
+  content: string;
+  is_resolution_evidence: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReportSection = {
+  heading: string;
+  content: string;
+  kind: string; // fact | hypothesis | recommendation | note | resolution
+};
+
+export type InvestigationReport = {
+  report_title: string;
+  executive_summary: string;
+  sections: ReportSection[];
+  timeline_summary: string;
+  severity: string;
+  risk_score: number | null;
+  risk_priority: string | null;
+  affected_services: string[];
+  related_incident_count: number;
+  hypothesis_count: number;
+  recommendation_count: number;
+  uncertainty_explanation: string;
+  execution_summary: string;
+  is_postmortem: boolean;
+  evidence_refs: string[];
+};
+
 export type AuditEvent = {
   id: string;
   actor_kind: string;

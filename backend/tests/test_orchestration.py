@@ -172,9 +172,10 @@ def test_plan_records_selected_and_skipped_agents(db_session):
     selected = {s["agent_type"] for s in inv.plan["selected"]}
     skipped = {s["agent_type"] for s in inv.plan["skipped"]}
     # Triage always, then correlation + rca selected dynamically.
+    # Remediation and reporting are delegated later (after RCA), so they appear
+    # in selected once their delegation fires — not in the initial skipped set.
     assert {AGENT_TRIAGE, "correlation", "rca"} <= selected
-    # Later-phase agents recorded as skipped, each with a reason.
-    assert {"historical", "remediation", "reporting"} <= skipped
+    assert {"remediation", "reporting"} <= selected
     assert all(s["reason"] for s in inv.plan["selected"])
     assert all(s["reason"] for s in inv.plan["skipped"])
 

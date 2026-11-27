@@ -126,7 +126,10 @@ def test_delegation_records_selected_and_skipped_with_reasons(db_session):
     assert "triage" in selected and "correlation" in selected and "rca" in selected
     # No registered service/repo → repository skipped with a concrete reason.
     assert "repository" in skipped and skipped["repository"]
-    assert "historical" in skipped and "remediation" in skipped
+    assert "historical" in skipped
+    # Remediation and reporting are now delegated later (after RCA), so they
+    # appear in selected, not skipped.
+    assert "remediation" in selected and "reporting" in selected
     assert all(selected.values()) and all(skipped.values())
 
 

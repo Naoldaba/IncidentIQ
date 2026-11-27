@@ -280,19 +280,21 @@ def delegate_after_task(
     """Advance the investigation after a task succeeds (FR-10, §6.4).
 
     The orchestrator — not the agent — decides what runs next. After **triage** it
-    dynamically selects specialists (recording selected *and* skipped agents with a
-    reason). After a wave-1 specialist completes, it delegates **RCA** once
-    correlation/repository have finished so RCA reasons over their evidence. Called
-    by the runner only on a successful task.
+    dynamically selects specialists. After wave-1, it delegates **RCA**. After RCA,
+    it delegates **Remediation**. After Remediation, it delegates **Reporting**.
+    Called by the runner only on a successful task.
     """
     if investigation.status in TERMINAL_INVESTIGATION_STATUSES:
         return []
     if task.agent_type == AGENT_TRIAGE:
-        # Risk assessment runs after triage (§4.7): "after initial triage".
         _trigger_risk_calculation(db, investigation)
         return _delegate_specialists(db, investigation, task)
     if task.agent_type in WAVE1_SPECIALISTS:
         return _maybe_delegate_rca(db, investigation, task)
+    if task.agent_type == AGENT_RCA:
+        return _delegate_remediation(db, investigation, task)
+    if task.agent_type == AGENT_REMEDIATION:
+        return _delegate_reporting(db, investigation, task)
     return []
 
 
@@ -336,20 +338,6 @@ def _delegate_specialists(
         skipped.append(
             {"agent_type": AGENT_HISTORICAL, "reason": knowledge_plan.reason}
         )
-
-    # --- Later-phase agents: recorded as skipped with an honest reason -------
-    skipped.append(
-        {
-            "agent_type": AGENT_REMEDIATION,
-            "reason": "Remediation is delivered in the Phase 7 response workflow.",
-        }
-    )
-    skipped.append(
-        {
-            "agent_type": AGENT_REPORTING,
-            "reason": "Reporting is delivered in the Phase 7 response workflow.",
-        }
-    )
 
     enqueued: list[AgentTask] = []
     for agent_type, reason in to_enqueue:
@@ -442,6 +430,95 @@ def _maybe_delegate_rca(
     )
     db.commit()
     return [rca_task]
+
+
+def _delegate_remediation(
+    db: Session, investigation: Investigation, rca_task: AgentTask
+) -> list[AgentTask]:
+    """Delegate Remediation after RCA completes (FR-26, §6.4)."""
+    if _existing_task(db, investigation.id, AGENT_REMEDIATION) is not None:
+        return []
+
+    reason = (
+        "Propose actionable remediation based on RCA hypotheses, correlation, "
+        "and change analysis (FR-26)."
+    )
+    try:
+        task = enqueue_agent_task(
+            db,
+            investigation,
+            agent_type=AGENT_REMEDIATION,
+            delegation_reason=reason,
+            input_data={"incident_id": str(investigation.incident_id)},
+            parent_task_id=rca_task.id,
+        )
+    except DelegationRejected as exc:
+        logger.info("Remediation delegation skipped: %s", exc)
+        return []
+
+    _record_plan_decisions(
+        investigation,
+        selected=[{"agent_type": AGENT_REMEDIATION, "reason": reason}],
+        skipped=[],
+    )
+    record_audit(
+        db,
+        workspace_id=investigation.workspace_id,
+        actor_kind=ACTOR_ORCHESTRATOR,
+        actor_label="Investigation Orchestrator",
+        operation="investigation.delegated",
+        target_type="investigation",
+        target_id=investigation.id,
+        correlation_id=investigation.id,
+        metadata={"wave": "remediation", "selected": [AGENT_REMEDIATION]},
+        message="Remediation delegated after RCA hypotheses.",
+    )
+    db.commit()
+    return [task]
+
+
+def _delegate_reporting(
+    db: Session, investigation: Investigation, remediation_task: AgentTask
+) -> list[AgentTask]:
+    """Delegate Reporting after Remediation completes (FR-29, §6.4)."""
+    if _existing_task(db, investigation.id, AGENT_REPORTING) is not None:
+        return []
+
+    reason = (
+        "Generate structured investigation report and postmortem draft (FR-29)."
+    )
+    try:
+        task = enqueue_agent_task(
+            db,
+            investigation,
+            agent_type=AGENT_REPORTING,
+            delegation_reason=reason,
+            input_data={"incident_id": str(investigation.incident_id)},
+            parent_task_id=remediation_task.id,
+        )
+    except DelegationRejected as exc:
+        logger.info("Reporting delegation skipped: %s", exc)
+        return []
+
+    _record_plan_decisions(
+        investigation,
+        selected=[{"agent_type": AGENT_REPORTING, "reason": reason}],
+        skipped=[],
+    )
+    record_audit(
+        db,
+        workspace_id=investigation.workspace_id,
+        actor_kind=ACTOR_ORCHESTRATOR,
+        actor_label="Investigation Orchestrator",
+        operation="investigation.delegated",
+        target_type="investigation",
+        target_id=investigation.id,
+        correlation_id=investigation.id,
+        metadata={"wave": "reporting", "selected": [AGENT_REPORTING]},
+        message="Reporting delegated after remediation.",
+    )
+    db.commit()
+    return [task]
 
 
 def _trigger_risk_calculation(db: Session, investigation: Investigation) -> None:
@@ -584,6 +661,19 @@ def _compose_summary(
     rca = _succeeded_output(db, investigation.id, AGENT_RCA)
     if rca and rca.get("top_hypothesis"):
         parts.append(f"Leading hypothesis: {rca['top_hypothesis']}")
+
+    remediation = _succeeded_output(db, investigation.id, AGENT_REMEDIATION)
+    if remediation and remediation.get("recommendation_count"):
+        n = remediation["recommendation_count"]
+        parts.append(f"Remediation produced {n} recommendation(s).")
+        if remediation.get("has_github_issue_recommendation"):
+            parts.append("A GitHub issue is recommended (pending approval).")
+
+    reporting = _succeeded_output(db, investigation.id, AGENT_REPORTING)
+    if reporting:
+        parts.append(
+            f"Report: {'postmortem' if reporting.get('is_postmortem') else 'investigation report'} generated."
+        )
 
     # Include the latest risk score if available (§6.6).
     from app.risk.service import get_latest_assessment

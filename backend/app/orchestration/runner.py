@@ -23,6 +23,7 @@ from app.models.audit import (
     OUTCOME_REJECTED,
     OUTCOME_SUCCESS,
 )
+from app.models.incident import Incident
 from app.models.findings import (
     ChangeReference,
     Hypothesis,
@@ -42,6 +43,7 @@ from app.models.investigation import (
     Investigation,
     TERMINAL_INVESTIGATION_STATUSES,
 )
+from app.models.response import ACTION_GITHUB_ISSUE, RemediationPlan
 from app.orchestration.agents.base import OutputSchemaError, validate_output
 from app.orchestration.agents.registry import get_agent, is_implemented
 from app.orchestration.audit import record_audit
@@ -101,13 +103,14 @@ def _persist_evidence(db: Session, task: AgentTask, result) -> list[str]:
 
 
 def _persist_findings(db: Session, task: AgentTask, investigation: Investigation, result) -> dict:
-    """Persist the typed domain findings an agent produced (FR-16/20/23/24).
+    """Persist the typed domain findings an agent produced (FR-16/20/23/24/26).
 
     Agents never write to the DB (§6.3); the runner writes ``IncidentRelation``,
-    ``ChangeReference``, and ``Hypothesis`` rows from the agent's drafts after the
-    output schema has validated. Returns counts for audit metadata.
+    ``ChangeReference``, ``Hypothesis``, and ``RemediationPlan`` rows from the
+    agent's drafts after the output schema has validated. Returns counts for
+    audit metadata.
     """
-    counts = {"relations": 0, "change_refs": 0, "hypotheses": 0}
+    counts = {"relations": 0, "change_refs": 0, "hypotheses": 0, "remediations": 0}
 
     for rel in result.relations:
         if rel.relation_type not in VALID_RELATION_TYPES:
@@ -180,6 +183,26 @@ def _persist_findings(db: Session, task: AgentTask, investigation: Investigation
             )
         )
         counts["hypotheses"] += 1
+
+    for rem in result.remediations:
+        db.add(
+            RemediationPlan(
+                workspace_id=task.workspace_id,
+                incident_id=investigation.incident_id,
+                investigation_id=task.investigation_id,
+                produced_by_task_id=task.id,
+                title=rem.title,
+                description=rem.description,
+                expected_benefit=rem.expected_benefit,
+                risk_assessment=rem.risk_assessment,
+                prerequisites=list(rem.prerequisites),
+                verification_steps=list(rem.verification_steps),
+                rollback_considerations=rem.rollback_considerations,
+                rank=rem.rank,
+                confidence=rem.confidence,
+            )
+        )
+        counts["remediations"] += 1
 
     return counts
 
@@ -324,6 +347,11 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
         # Persist the typed domain findings (relations/changes/hypotheses) the
         # agent produced; a bad enum here is malformed output and rejects the task.
         finding_counts = _persist_findings(db, task, investigation, result)
+
+        # Auto-propose GitHub issue creation when Remediation recommends it (FR-28).
+        if task.agent_type == "remediation":
+            _maybe_propose_github_issue(db, task, investigation, result.output)
+
         output = dict(result.output)
         if "evidence_refs" in output and not output["evidence_refs"]:
             output["evidence_refs"] = evidence_ids
@@ -397,6 +425,49 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
     if investigation is not None:
         maybe_finalize(db, investigation)
     return task
+
+
+def _maybe_propose_github_issue(
+    db: Session,
+    task: AgentTask,
+    investigation: Investigation,
+    output: dict,
+) -> None:
+    """If the Remediation Agent recommends a GitHub issue, auto-propose it (FR-28)."""
+    if not output.get("has_github_issue_recommendation"):
+        return
+    summary = output.get("github_issue_summary", "")
+    incident = db.get(Incident, investigation.incident_id)
+    if incident is None:
+        return
+
+    from app.models.service import Service
+    service = db.get(Service, incident.service_id) if incident.service_id else None
+    repo = service.repo_full_name if service and hasattr(service, "repo_full_name") else None
+    if not repo:
+        return
+
+    body = (
+        f"**IncidentIQ Investigation**\n\n"
+        f"**Incident:** {incident.title}\n"
+        f"**Severity:** {incident.severity}\n"
+        f"**Service:** {incident.service_name}\n\n"
+        f"{summary}\n\n"
+        f"_Auto-proposed by the Remediation Agent. Requires human approval._"
+    )
+    from app.response.approvals import propose_action
+    propose_action(
+        db,
+        workspace_id=task.workspace_id,
+        incident_id=investigation.incident_id,
+        investigation_id=investigation.id,
+        action_type=ACTION_GITHUB_ISSUE,
+        action_details={
+            "repo_full_name": repo,
+            "title": f"[IncidentIQ] {incident.title}",
+            "body": body,
+        },
+    )
 
 
 def _fail_task(

@@ -24,6 +24,7 @@ from app.models.incident import Incident
 from app.models.integration import Integration
 from app.models.investigation import AgentTask, Evidence, Investigation
 from app.models.knowledge import KnowledgeRecord
+from app.models.response import ActionLog, IncidentNote, RemediationPlan
 from app.models.risk import RiskAssessment
 from app.models.service import Service, ServiceDependency
 from app.models.workspace import User, Workspace
@@ -47,4 +48,7 @@ __all__ = [
     "Hypothesis",
     "KnowledgeRecord",
     "RiskAssessment",
+    "RemediationPlan",
+    "ActionLog",
+    "IncidentNote",
 ]

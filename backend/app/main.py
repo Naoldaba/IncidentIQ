@@ -18,12 +18,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api import actions as actions_router
 from app.api import auth as auth_router
 from app.api import dependencies as dependencies_router
 from app.api import events as events_router
 from app.api import incidents as incidents_router
 from app.api import investigations as investigations_router
 from app.api import knowledge as knowledge_router
+from app.api import notes as notes_router
+from app.api import reports as reports_router
 from app.api import risk as risk_router
 from app.api import services as services_router
 from app.api import webhooks as webhooks_router
@@ -81,6 +84,9 @@ app.include_router(incidents_router.router)
 app.include_router(investigations_router.router)
 app.include_router(risk_router.router)
 app.include_router(knowledge_router.router)
+app.include_router(actions_router.router)
+app.include_router(notes_router.router)
+app.include_router(reports_router.router)
 
 
 @app.get("/", tags=["meta"])

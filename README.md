@@ -7,63 +7,17 @@ risk, and support **human-approved** follow-up actions.
 
 > **Source of truth:** `docs/IncidentIQ_V-2.0.pdf` (SRS v2.0). The phased build
 > plan is in [`IMPLEMENTATION.md`](IMPLEMENTATION.md). This repository is being
-> built phase by phase. **Phases 1 (Foundation) and 2 (Event & incident core) are
-> implemented.**
+> built phase by phase. **Phases 1–7 are implemented** (Foundation through
+> Response & Reporting).
 
 ---
 
 ## What's implemented
 
-**Phase 0 — local-first skeleton**
-
-- **Frontend** (`frontend/`) — Next.js + TypeScript dashboard shell.
-- **Backend** (`backend/`) — FastAPI **API** process and an **independently
-  startable worker** process that share one codebase (SRS §7.4).
-- **Database** — PostgreSQL (via Docker, `pgvector` image) — runs locally with no
-  paid cloud service (AC-20, NFR-08).
-- **Config** — server-side env loading + validation; secrets never reach the
-  browser (NFR-01).
-- **Fixtures** (`fixtures/`) — mock Sentry/GitHub payloads and a manual-event
-  sample so the system is demonstrable without live providers (SRS §8.1).
-
-**Phase 1 — Foundation** (FR-01, FR-02, FR-17, §12, AC-1)
-
-- **Authentication** — register a workspace + owner, sign in, bounded session
-  tokens (JWT); passwords stored only as bcrypt hashes (NFR-01).
-- **Authorization** — every protected operation is scoped to the caller's
-  workspace; cross-workspace access is denied (§12).
-- **Schema + migrations** — Alembic migration for `workspaces`, `users`,
-  `services`, `service_dependencies`, `integrations` (SRS §9.1). Integration
-  credential references are stored **encrypted** server-side (§8.2).
-- **Service catalog CRUD** — register/edit/delete monitored services with an
-  optional repository mapping and criticality (FR-02).
-- **Service dependency CRUD** — record directed dependency edges between services
-  (FR-17; traversal + service map arrive in Phase 3.5).
-- **UI** — sign-in screen, dashboard, and service settings screen (SRS §10).
-
-**Phase 2 — Event & incident core** (FR-03–FR-08, FR-18, FR-37, §4.3, §9.2, AC-2/3/4)
-
-- **Sentry webhook intake** — signature-authenticated endpoint that validates the
-  HMAC-SHA256 signature, payload size, and JSON, then normalizes and persists the
-  event (FR-03, FR-04, FR-18, §8.2). Invalid signatures and malformed payloads are
-  rejected with useful errors (AC-3).
-- **Manual event entry** — authenticated submission reusing the **same** intake
-  pipeline as webhooks, so the system is demonstrable without a live provider
-  (FR-03, §4.3, AC-2).
-- **Normalization + durable persistence** — events are stored with timestamps,
-  service, environment, source ids, error details, fingerprint, and trace id
-  **before** any async dispatch (FR-05, NFR-02). The raw payload is stored
-  separately with restricted access, and secret-looking values are redacted (§9.2).
-- **Idempotency** — a repeated delivery (Sentry retry or re-posted manual event)
-  maps onto the existing event via a unique `(workspace, dedup_key)` constraint —
-  no duplicate events or downstream actions (FR-06, NFR-14, AC-4).
-- **Incident grouping** — events sharing service + environment + fingerprint group
-  into one non-terminal incident; a new signal opens a new incident (FR-07).
-- **Lifecycle** — validated `New → Triaging → Investigating → Open → Mitigating →
-  Resolved → Closed` transitions (FR-08).
-- **UI** — incident list with search/filter by service, environment, status,
-  severity, and text (FR-37); incident detail with events, affected service,
-  status, timeline, lifecycle controls, and severity override (SRS §10).
+See [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for the full phased roadmap. Current
+state: **Phases 1–7 complete** — the platform handles the full vertical slice from
+event intake through multi-agent investigation, risk assessment, remediation,
+human-approved actions, and structured reporting.
 
 ### Key API endpoints
 
@@ -83,6 +37,19 @@ risk, and support **human-approved** follow-up actions.
 | GET | `/api/incidents/{id}` | bearer | Incident detail: events + timeline |
 | PATCH | `/api/incidents/{id}/status` | bearer | Lifecycle transition (FR-08) |
 | PATCH | `/api/incidents/{id}/severity` | bearer | Override severity (FR-15) |
+| GET | `/api/incidents/{id}/investigations` | bearer | List investigation runs |
+| GET | `/api/incidents/{id}/findings` | bearer | Latest findings (hypotheses, correlations, changes) |
+| GET | `/api/incidents/{id}/report` | bearer | Investigation report / postmortem (FR-29) |
+| GET/POST | `/api/incidents/{id}/notes` | bearer | List / add notes & corrections (FR-32) |
+| GET | `/api/investigations/{id}` | bearer | Full investigation trace (tasks, evidence, findings) |
+| GET | `/api/investigations/{id}/audit` | bearer | Audit trail for one run (FR-34) |
+| GET | `/api/investigations/{id}/report` | bearer | Report for a specific run (FR-29) |
+| GET | `/api/risk/{incident_id}` | bearer | Latest risk assessment (FR-39) |
+| GET/POST | `/api/actions` | bearer | List / propose approval-controlled actions (FR-27) |
+| POST | `/api/actions/{id}/approve` | bearer | Approve + execute an action (FR-27/28) |
+| POST | `/api/actions/{id}/reject` | bearer | Reject a pending action (FR-27) |
+| GET | `/api/actions/remediations/{incident_id}` | bearer | Remediation plans (FR-26) |
+| GET/POST | `/api/knowledge` | bearer | Knowledge base records (FR-21) |
 
 **Sentry webhook setup.** Each workspace points its Sentry integration at
 `/api/webhooks/sentry/{workspace_id}` and sets `SENTRY_WEBHOOK_SECRET` so the
@@ -134,13 +101,30 @@ python -m venv .venv
 # macOS/Linux:  source .venv/bin/activate
 pip install -r requirements.txt
 
-# Create the schema (Phase 1 foundation + Phase 2 events/incidents):
+# Apply all database migrations (creates tables for all implemented phases):
 alembic upgrade head
 ```
 
 The migration reads `DATABASE_URL` from your `.env` (no credentials live in
-`alembic.ini`). To create a new migration after changing a model:
-`alembic revision --autogenerate -m "describe change"`.
+`alembic.ini`). `alembic upgrade head` is **idempotent** — run it every time
+you pull new changes to pick up any new migrations. Current migrations cover:
+
+| Migration | Tables |
+|---|---|
+| `0001` | `workspaces`, `users`, `services`, `service_dependencies`, `integrations` |
+| `0002` | `events`, `incidents` |
+| `0003` | `investigations`, `agent_tasks`, `evidence`, `audit_events` |
+| `0004` | `incident_relations`, `change_references`, `hypotheses` |
+| `bf1f…` | `knowledge_records`, `risk_assessments`, `remediation_plans`, `action_logs`, `incident_notes` |
+
+Other useful Alembic commands:
+
+```bash
+alembic current                              # show which migration the DB is at
+alembic history                              # list all migrations
+alembic downgrade -1                         # roll back one migration
+alembic revision --autogenerate -m "describe change"  # generate a new migration after model changes
+```
 
 ### 4. Start the backend API (same terminal)
 
@@ -230,10 +214,19 @@ When a provider is unavailable, keep using **manual event entry** and the
 .
 ├── backend/              # FastAPI API + worker (Python)
 │   ├── app/
-│   │   ├── api/          # routers (auth, services, dependencies, webhooks, events, incidents)
+│   │   ├── api/          # routers (auth, services, events, incidents, investigations,
+│   │   │                 #          actions, notes, reports, risk, knowledge, webhooks)
 │   │   ├── intake/       # signature verify, redaction, normalization, intake pipeline
 │   │   ├── incidents/    # incident grouping + lifecycle transitions
-│   │   ├── models/       # SQLAlchemy ORM (workspace, service, integration, event, incident)
+│   │   ├── integrations/ # GitHub REST client (live + fixture)
+│   │   ├── models/       # SQLAlchemy ORM (all domain entities from SRS §9.1)
+│   │   ├── orchestration/
+│   │   │   ├── agents/   # 7 specialist agents + registry (triage, correlation,
+│   │   │   │             #   repository, historical, rca, remediation, reporting)
+│   │   │   ├── orchestrator.py  # investigation planning + dynamic delegation
+│   │   │   └── runner.py        # task execution, schema validation, persistence
+│   │   ├── response/     # approval workflow, action executor, GitHub issue creation
+│   │   ├── risk/         # deterministic risk scoring engine
 │   │   ├── schemas/      # Pydantic request/response contracts
 │   │   ├── security/     # password hashing, JWT tokens, credential crypto
 │   │   ├── config.py     # env loading + validation (secrets server-side)
@@ -246,14 +239,16 @@ When a provider is unavailable, keep using **manual event entry** and the
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/             # Next.js + TypeScript dashboard
-│   ├── app/              # routes: / , /signin, /services, /incidents, /incidents/[id]
-│   ├── components/       # AppShell (nav + auth guard)
+│   ├── app/              # routes: /, /signin, /services, /service-map, /incidents,
+│   │                     #         /incidents/[id], /investigations/[id], /knowledge-base
+│   ├── components/       # AppShell, findings, RiskPanel, response (action review,
+│   │                     #   remediation, notes, report), icons
 │   └── lib/              # API client + auth context
 ├── fixtures/             # mock Sentry/GitHub payloads + manual event sample
 ├── docs/                 # SRS v2.0 (source of truth)
 ├── docker-compose.yml    # local PostgreSQL (pgvector image)
 ├── .env.example          # all server-side config (copy to .env)
-└── IMPLEMENTATION.md      # phased roadmap
+└── IMPLEMENTATION.md     # phased roadmap
 ```
 
 ---
@@ -278,8 +273,7 @@ When a provider is unavailable, keep using **manual event entry** and the
 
 ## Next
 
-Phase 3 (Orchestration foundation): the `Investigation`/`AgentTask`/`Evidence`/
-`AuditEvent` models, a DB-backed task queue consumed by the worker, the
-investigation orchestrator and state machine with execution budgets, the agent
-contract + tool policy layer, and the investigation trace UI. See
-[`IMPLEMENTATION.md`](IMPLEMENTATION.md).
+Phase 8 (Notifications, metrics/alert intake & feedback): Slack/email
+notifications for incident updates and approval requests; provider-neutral
+metrics/alert intake adapters; feedback loop that indexes approved outcomes
+into the knowledge base. See [`IMPLEMENTATION.md`](IMPLEMENTATION.md).

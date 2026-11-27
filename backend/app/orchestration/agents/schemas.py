@@ -172,3 +172,98 @@ class HistoricalOutput(BaseModel):
         ge=0.0, le=1.0, description="Indicative confidence only; NOT calibrated."
     )
     evidence_refs: list[str] = Field(default_factory=list)
+
+
+class RemediationStep(BaseModel):
+    """One recommended remediation action (FR-26)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(description="Short action title.")
+    description: str = Field(description="What to do and why.")
+    expected_benefit: str = Field(description="What improvement is expected.")
+    risk_assessment: str = Field(description="Risk of taking this action.")
+    prerequisites: list[str] = Field(default_factory=list)
+    verification_steps: list[str] = Field(default_factory=list)
+    rollback_considerations: str = Field(
+        description="How to undo or recover if the action fails."
+    )
+    rank: int = Field(ge=1, description="Priority among competing recommendations.")
+    confidence_indicative: float = Field(
+        ge=0.0, le=1.0, description="Indicative confidence; NOT calibrated."
+    )
+
+
+class RemediationOutput(BaseModel):
+    """Remediation Agent result contract (FR-26).
+
+    Actionable recommendations with risk, verification, and rollback
+    considerations. Production-changing actions are **excluded** (§3.3, §12).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    recommendation_count: int = Field(ge=0)
+    recommendations: list[RemediationStep] = Field(default_factory=list)
+    has_github_issue_recommendation: bool = Field(
+        default=False,
+        description="Whether creating a tracking GitHub issue is recommended.",
+    )
+    github_issue_summary: str | None = Field(
+        default=None,
+        description="Proposed issue title/body if GitHub issue creation is recommended.",
+    )
+    limitations: str = Field(
+        description="What the recommendations cannot address (§3.3)."
+    )
+    confidence_indicative: float = Field(ge=0.0, le=1.0)
+    evidence_refs: list[str] = Field(default_factory=list)
+
+
+class ReportSection(BaseModel):
+    """One section of the investigation report (§6.6, §10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    heading: str
+    content: str
+    kind: str = Field(
+        description="fact | hypothesis | recommendation | note | resolution"
+    )
+
+
+class ReportingOutput(BaseModel):
+    """Reporting Agent result contract (FR-29, §6.6).
+
+    Structured investigation report + timeline. The postmortem draft is
+    generated after resolution. The output schema per §6.6 covers: summary,
+    severity + override, affected services/related incidents, evidence list,
+    ranked hypotheses, relevant changes, historical matches, recommended steps
+    + verification, risk score/priority breakdown, execution summary +
+    skipped/errors, uncertainty explanation.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_title: str = Field(description="Investigation report title.")
+    executive_summary: str = Field(description="1–3 sentence overview.")
+    sections: list[ReportSection] = Field(default_factory=list)
+    timeline_summary: str = Field(description="Chronological narrative.")
+    severity: str
+    risk_score: int | None = Field(default=None, description="0–100 risk score.")
+    risk_priority: str | None = Field(default=None, description="P1–P4.")
+    affected_services: list[str] = Field(default_factory=list)
+    related_incident_count: int = Field(ge=0, default=0)
+    hypothesis_count: int = Field(ge=0, default=0)
+    recommendation_count: int = Field(ge=0, default=0)
+    uncertainty_explanation: str = Field(
+        description="What remains unknown or unresolved (§6.6)."
+    )
+    execution_summary: str = Field(
+        description="Which agents ran, skipped, or failed."
+    )
+    is_postmortem: bool = Field(
+        default=False, description="True when this is a postmortem draft."
+    )
+    confidence_indicative: float = Field(ge=0.0, le=1.0)
+    evidence_refs: list[str] = Field(default_factory=list)

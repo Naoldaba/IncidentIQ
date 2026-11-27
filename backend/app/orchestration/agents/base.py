@@ -116,13 +116,32 @@ class ToolRequest:
 
 
 @dataclass(frozen=True)
+class RemediationDraft:
+    """A remediation recommendation the Remediation Agent produced (FR-26).
+
+    The runner persists it as a ``RemediationPlan`` row.
+    """
+
+    title: str
+    description: str
+    expected_benefit: str | None = None
+    risk_assessment: str | None = None
+    prerequisites: tuple[str, ...] = ()
+    verification_steps: tuple[str, ...] = ()
+    rollback_considerations: str | None = None
+    rank: int = 1
+    confidence: float | None = None
+
+
+@dataclass(frozen=True)
 class AgentRunResult:
     """What an agent returns to the runner. ``output`` is validated by the runner.
 
     Besides ``evidence`` (FR-25), specialist agents may return typed domain-finding
     drafts the runner persists on their behalf (agents never write to the DB,
     §6.3): ``relations`` (Correlation → ``IncidentRelation``), ``change_refs``
-    (Repository → ``ChangeReference``), and ``hypotheses`` (RCA → ``Hypothesis``).
+    (Repository → ``ChangeReference``), ``hypotheses`` (RCA → ``Hypothesis``),
+    and ``remediations`` (Remediation → ``RemediationPlan``).
     """
 
     output: dict
@@ -130,6 +149,7 @@ class AgentRunResult:
     relations: tuple[RelationDraft, ...] = ()
     change_refs: tuple[ChangeRefDraft, ...] = ()
     hypotheses: tuple[HypothesisDraft, ...] = ()
+    remediations: tuple[RemediationDraft, ...] = ()
     follow_up: tuple[FollowUpSuggestion, ...] = ()
     tool_requests: tuple[ToolRequest, ...] = ()
     model_calls: int = 0

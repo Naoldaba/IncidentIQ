@@ -2,10 +2,8 @@
 
 Adding a new agent is a registry entry plus a module; the incident lifecycle and
 orchestrator do not change (NFR-12, §7.4). Phase 4 registers the four core
-specialist agents — Triage, Correlation, Repository Intelligence, and RCA — that
-collaborate on an investigation (AC-7). Historical (Phase 6), Remediation and
-Reporting (Phase 7) remain planned-but-unimplemented: the orchestrator records
-them as skipped with a reason until their phases land.
+specialist agents; Phase 6 adds Historical Intelligence; Phase 7 adds
+Remediation and Reporting.
 """
 
 from __future__ import annotations
@@ -14,6 +12,8 @@ from app.orchestration.agents.base import Agent
 from app.orchestration.agents.correlation import CorrelationAgent
 from app.orchestration.agents.historical import HistoricalIntelligenceAgent
 from app.orchestration.agents.rca import RootCauseAnalysisAgent
+from app.orchestration.agents.remediation import RemediationAgent
+from app.orchestration.agents.reporting import ReportingAgent
 from app.orchestration.agents.repository import RepositoryIntelligenceAgent
 from app.orchestration.agents.triage import TriageAgent
 
@@ -25,6 +25,8 @@ AGENT_REGISTRY: dict[str, Agent] = {
     RepositoryIntelligenceAgent.agent_type: RepositoryIntelligenceAgent(),
     HistoricalIntelligenceAgent.agent_type: HistoricalIntelligenceAgent(),
     RootCauseAnalysisAgent.agent_type: RootCauseAnalysisAgent(),
+    RemediationAgent.agent_type: RemediationAgent(),
+    ReportingAgent.agent_type: ReportingAgent(),
 }
 
 

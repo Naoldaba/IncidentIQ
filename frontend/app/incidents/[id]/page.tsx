@@ -29,6 +29,12 @@ import {
   Hypotheses,
   RelatedIncidents,
 } from "../../../components/findings";
+import {
+  ActionReview,
+  IncidentNotes,
+  InvestigationReportPanel,
+  RemediationPlans,
+} from "../../../components/response";
 import { RiskPanel } from "../../../components/RiskPanel";
 
 function fmt(ts: string): string {
@@ -221,6 +227,10 @@ function DetailContent({ id }: { id: string }) {
       <RiskPanel incidentId={incident.id} />
       <InvestigationList incidentId={incident.id} />
       <Findings incidentId={incident.id} />
+      <RemediationPlans incidentId={incident.id} />
+      <ActionReview incidentId={incident.id} />
+      <InvestigationReportPanel incidentId={incident.id} />
+      <IncidentNotes incidentId={incident.id} />
       <Timeline entries={incident.timeline} />
       <EventList events={incident.events} />
     </>
