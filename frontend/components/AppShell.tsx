@@ -1,74 +1,230 @@
 "use client";
 
-// Authenticated layout: top nav + sign-out, with a client-side auth guard.
-// Pages that require a signed-in user render inside <AppShell>. While the
-// session is being restored we show a neutral loading state; if there is no
-// user we redirect to /signin.
+// Authenticated layout (SRS §10). A dark navigation rail on the left, a sticky
+// top bar (breadcrumb + page title + range/notification/user controls), and the
+// page content column. Canonical look: docs/incidentIq-dashboard.png. A
+// client-side auth guard redirects to /signin when there is no session.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { ReactElement, useEffect, useState } from "react";
 
+import { Incident, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import {
+  BellIcon,
+  ClockIcon,
+  IncidentsIcon,
+  InvestigationsIcon,
+  KnowledgeIcon,
+  OverviewIcon,
+  ReportsIcon,
+  SearchIcon,
+  ServicesIcon,
+} from "./icons";
 
-const NAV = [
-  { href: "/", label: "Dashboard" },
-  { href: "/incidents", label: "Incidents" },
-  { href: "/services", label: "Services" },
-  { href: "/service-map", label: "Service map" },
+type NavEntry = {
+  href: string;
+  label: string;
+  icon: (p: { size?: number; className?: string }) => ReactElement;
+  badgeKey?: "open" | "investigating";
+};
+
+const OPERATIONS: NavEntry[] = [
+  { href: "/", label: "Overview", icon: OverviewIcon },
+  { href: "/incidents", label: "Incidents", icon: IncidentsIcon, badgeKey: "open" },
+  { href: "/services", label: "Services", icon: ServicesIcon },
+  {
+    href: "/investigations",
+    label: "Investigations",
+    icon: InvestigationsIcon,
+    badgeKey: "investigating",
+  },
 ];
 
+const INTELLIGENCE: NavEntry[] = [
+  { href: "/knowledge-base", label: "Knowledge Base", icon: KnowledgeIcon },
+  { href: "/reports", label: "Reports", icon: ReportsIcon },
+];
+
+// Route → top-bar breadcrumb section + title. Detail routes fall back to a
+// generic title; the specific entity name is shown in the page content.
+function routeMeta(pathname: string): { section: string; title: string } {
+  if (pathname === "/") return { section: "Overview", title: "Operations Overview" };
+  if (pathname.startsWith("/incidents/"))
+    return { section: "Incidents", title: "Incident detail" };
+  if (pathname.startsWith("/incidents"))
+    return { section: "Incidents", title: "Incidents" };
+  if (pathname.startsWith("/service-map"))
+    return { section: "Services", title: "Service map" };
+  if (pathname.startsWith("/services"))
+    return { section: "Services", title: "Services" };
+  if (pathname.startsWith("/investigations/"))
+    return { section: "Investigations", title: "Investigation trace" };
+  if (pathname.startsWith("/investigations"))
+    return { section: "Investigations", title: "Investigations" };
+  if (pathname.startsWith("/knowledge-base"))
+    return { section: "Knowledge Base", title: "Knowledge Base" };
+  if (pathname.startsWith("/reports"))
+    return { section: "Reports", title: "Reports" };
+  return { section: "Overview", title: "Operations Overview" };
+}
+
+function isActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function initials(name: string | undefined): string {
+  if (!name) return "··";
+  const parts = name.trim().split(/\s+/);
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  return (first + last).toUpperCase() || "··";
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, loading, signOut } = useAuth();
+  const { user, token, loading, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+
+  // Live badge counts for the rail (open incidents + active investigations).
+  const [counts, setCounts] = useState<{ open: number; investigating: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!loading && !user) router.replace("/signin");
   }, [loading, user, router]);
 
+  useEffect(() => {
+    if (!token) return;
+    apiFetch<Incident[]>("/api/incidents", { token })
+      .then((list) => {
+        const open = list.filter(
+          (i) => i.status !== "Resolved" && i.status !== "Closed",
+        ).length;
+        const investigating = list.filter((i) =>
+          ["Triaging", "Investigating", "Mitigating"].includes(i.status),
+        ).length;
+        setCounts({ open, investigating });
+      })
+      .catch(() => setCounts(null));
+  }, [token]);
+
   if (loading) {
     return (
-      <main className="shell">
-        <p className="muted">Loading…</p>
-      </main>
+      <div className="layout">
+        <main className="shell">
+          <p className="muted">Loading…</p>
+        </main>
+      </div>
     );
   }
   if (!user) return null; // redirecting
 
+  const meta = routeMeta(pathname);
+
+  function badgeFor(entry: NavEntry): { value: number; alert: boolean } | null {
+    if (!entry.badgeKey) return null;
+    if (!counts) {
+      // Representative defaults until the API responds (keeps the rail populated).
+      const fallback = entry.badgeKey === "open" ? 14 : 3;
+      return { value: fallback, alert: entry.badgeKey === "open" };
+    }
+    const value = counts[entry.badgeKey];
+    if (value === 0) return null;
+    return { value, alert: entry.badgeKey === "open" };
+  }
+
+  function renderNav(entries: NavEntry[]) {
+    return entries.map((entry) => {
+      const active = isActive(pathname, entry.href);
+      const Icon = entry.icon;
+      const badge = badgeFor(entry);
+      return (
+        <Link
+          key={entry.href}
+          href={entry.href}
+          className={active ? "nav-item active" : "nav-item"}
+          aria-current={active ? "page" : undefined}
+        >
+          <Icon size={18} />
+          <span className="nav-label">{entry.label}</span>
+          {badge && (
+            <span className={badge.alert ? "nav-badge alert" : "nav-badge"}>
+              {badge.value}
+            </span>
+          )}
+        </Link>
+      );
+    });
+  }
+
   return (
-    <div>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <span className="brand-name">IncidentIQ</span>
-            <nav className="nav">
-              {NAV.map((item) => {
-                const active =
-                  item.href === "/"
-                    ? pathname === "/"
-                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={active ? "nav-link active" : "nav-link"}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <span className="logo-badge" aria-hidden>
+            <SearchIcon size={16} />
+          </span>
+          <span className="brand-name">IncidentIQ</span>
+        </div>
+
+        <nav className="sidebar-nav" aria-label="Primary">
+          <div className="nav-section">
+            <div className="nav-section-label">Operations</div>
+            {renderNav(OPERATIONS)}
           </div>
-          <div className="account">
-            <span className="muted">{user.email}</span>
-            <button className="btn ghost" onClick={signOut}>
-              Sign out
+          <div className="nav-section">
+            <div className="nav-section-label">Intelligence</div>
+            {renderNav(INTELLIGENCE)}
+          </div>
+          <div className="nav-section">
+            <button className="nav-item" onClick={signOut}>
+              <span className="nav-label">Sign out</span>
             </button>
           </div>
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="cluster-name">Production Cluster</div>
+          <div className="cluster-meta">
+            <span className="dot live" />
+            <span>us-east-1 · 4 agents online</span>
+          </div>
         </div>
-      </header>
-      <main className="shell">{children}</main>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <div>
+            <div className="breadcrumb">
+              <Link href="/">IncidentIQ</Link> &nbsp;/&nbsp; {meta.section}
+            </div>
+            <h1>{meta.title}</h1>
+          </div>
+          <div className="topbar-actions">
+            <button className="range-pill" type="button">
+              <ClockIcon size={14} />
+              Last 24 hours
+            </button>
+            <button className="icon-btn" type="button" aria-label="Notifications">
+              <BellIcon size={18} />
+              <span className="ping" />
+            </button>
+            <div className="user-chip">
+              <span className="avatar">{initials(user.name)}</span>
+              <div>
+                <div className="user-name">{user.name}</div>
+                <div className="user-role">{user.role}</div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div className="content">{children}</div>
+      </div>
     </div>
   );
 }

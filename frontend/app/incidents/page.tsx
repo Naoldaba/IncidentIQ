@@ -102,15 +102,10 @@ function IncidentsContent() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Incidents</h1>
-          <p className="sub">
-            Grouped from Sentry webhooks and manual entry (FR-07). Filter by
-            service, environment, status, severity, or text (FR-37).
-          </p>
-        </div>
-      </div>
+      <p className="sub">
+        Grouped from Sentry webhooks and manual entry (FR-07). Filter by service,
+        environment, status, severity, or text (FR-37).
+      </p>
 
       <ManualEventForm token={token} services={services} onCreated={reload} />
 

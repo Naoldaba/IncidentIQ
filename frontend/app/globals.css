@@ -1,12 +1,55 @@
+/* ============================================================================
+ * IncidentIQ — design system
+ * ----------------------------------------------------------------------------
+ * The canonical look is the Operations Overview mockup in
+ * docs/incidentIq-dashboard.png: a light, data-dense content area beside a dark
+ * navy navigation rail. All frontend screens share these tokens and primitives
+ * so the product reads as one system (SRS §10, NFR-05/NFR-10). When adding new
+ * UI, reuse these tokens and classes rather than introducing new colours.
+ * ========================================================================== */
+
 :root {
-  --bg: #0b0f1a;
-  --panel: #141b2d;
-  --border: #243049;
-  --text: #e6ebf5;
-  --muted: #8a97b1;
-  --ok: #37d399;
-  --warn: #f0b429;
-  --accent: #5b8def;
+  /* Content surfaces (light) */
+  --bg: #eef1f6;          /* app background behind cards */
+  --panel: #ffffff;       /* card / panel surface */
+  --panel-2: #f7f8fb;     /* inset surface (code chips, nested rows) */
+  --border: #e4e7ee;      /* hairline border */
+  --border-strong: #d3d8e3;
+  --text: #1b2435;        /* primary text */
+  --text-2: #3c4559;      /* secondary text */
+  --muted: #778196;       /* muted / caption text */
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 6px 24px rgba(16, 24, 40, 0.08);
+
+  /* Brand + accent */
+  --accent: #2f54eb;      /* links, active nav, primary action */
+  --accent-weak: rgba(47, 84, 235, 0.1);
+
+  /* Semantic status */
+  --ok: #2b8a3e;          /* healthy / resolved / positive */
+  --ok-weak: rgba(43, 138, 62, 0.12);
+  --warn: #b7791f;        /* at-risk / medium */
+  --warn-weak: rgba(240, 159, 0, 0.14);
+  --danger: #d6336c;      /* critical / degraded */
+  --danger-weak: rgba(224, 49, 49, 0.1);
+
+  /* Severity scale (Critical → Low), shared by chart, pills and legends */
+  --sev-critical: #e03131;
+  --sev-high: #f76707;
+  --sev-medium: #f59f00;
+  --sev-low: #4c6ef5;
+
+  /* Dark navigation rail */
+  --rail: #0b1120;
+  --rail-2: #0f1830;
+  --rail-border: #1c2742;
+  --rail-text: #c4ccdc;
+  --rail-muted: #6b7792;
+  --rail-active: rgba(255, 255, 255, 0.07);
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --rail-width: 232px;
 }
 
 * {
@@ -21,83 +64,382 @@ body {
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 a {
   color: var(--accent);
 }
 
-.shell {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 48px 20px 80px;
+/* ------------------------------------------------------------------ *
+ * App layout: fixed sidebar + scrolling main column
+ * ------------------------------------------------------------------ */
+
+.layout {
+  display: flex;
+  min-height: 100vh;
 }
 
-.brand {
+.sidebar {
+  width: var(--rail-width);
+  flex: 0 0 var(--rail-width);
+  background: var(--rail);
+  border-right: 1px solid var(--rail-border);
+  color: var(--rail-text);
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 14px;
+}
+
+.sidebar-brand .logo-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2f54eb, #4c6ef5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex: 0 0 auto;
+}
+
+.sidebar-brand .brand-name {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.sidebar-nav {
+  padding: 6px 12px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.nav-section {
+  margin-top: 16px;
+}
+
+.nav-section-label {
+  color: var(--rail-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  margin: 2px 0;
+  border-radius: 8px;
+  color: var(--rail-text);
+  text-decoration: none;
+  font-size: 0.9rem;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+}
+
+.nav-item svg {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+}
+
+.nav-item.active {
+  background: var(--rail-active);
+  color: #fff;
+  font-weight: 600;
+}
+
+.nav-item.active svg {
+  opacity: 1;
+  color: #8aa2ff;
+}
+
+.nav-item .nav-label {
+  flex: 1 1 auto;
+}
+
+.nav-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--rail-text);
+}
+
+.nav-badge.alert {
+  background: var(--sev-critical);
+  color: #fff;
+}
+
+.sidebar-footer {
+  border-top: 1px solid var(--rail-border);
+  padding: 14px 18px;
+  font-size: 0.74rem;
+  color: var(--rail-muted);
+}
+
+.sidebar-footer .cluster-name {
+  color: #e8c547;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-size: 0.66rem;
+}
+
+.sidebar-footer .cluster-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  display: inline-block;
+}
+
+.dot.live {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(43, 138, 62, 0.18);
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ------------------------------------------------------------------ *
+ * Top bar (breadcrumb + title + actions)
+ * ------------------------------------------------------------------ */
+
+.topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 28px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.topbar .breadcrumb {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-bottom: 2px;
+}
+
+.topbar .breadcrumb a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.topbar .breadcrumb a:hover {
+  color: var(--text-2);
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
   gap: 12px;
 }
 
-.brand h1 {
-  margin: 0;
-  font-size: 1.6rem;
+.range-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-2);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  cursor: pointer;
 }
 
-.brand .tag {
+.icon-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-btn .ping {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sev-critical);
+  border: 1.5px solid var(--panel);
+}
+
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2f54eb, #7048e8);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.user-chip .user-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.user-chip .user-role {
+  font-size: 0.74rem;
   color: var(--muted);
-  font-size: 0.9rem;
+}
+
+/* The page content container (replaces the old centred .shell). */
+.content {
+  flex: 1 1 auto;
+  padding: 24px 28px 56px;
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Legacy alias kept so non-dashboard screens render inside the same column. */
+.shell {
+  flex: 1 1 auto;
+  padding: 24px 28px 56px;
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* ------------------------------------------------------------------ *
+ * Page heading (used by list/detail screens)
+ * ------------------------------------------------------------------ */
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.page-head h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
 }
 
 .sub {
   color: var(--muted);
   margin-top: 4px;
+  font-size: 0.9rem;
 }
+
+/* ------------------------------------------------------------------ *
+ * Panels / cards
+ * ------------------------------------------------------------------ */
 
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px 24px;
-  margin-top: 24px;
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-top: 20px;
+  box-shadow: var(--shadow);
 }
 
 .panel h2 {
   margin: 0 0 12px;
-  font-size: 1.05rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panel-head h2 {
+  margin: 0;
+}
+
+.panel-head .panel-sub {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 2px;
 }
 
 .row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--border);
 }
 
 .row:last-child {
   border-bottom: none;
-}
-
-.pill {
-  font-size: 0.8rem;
-  padding: 2px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-}
-
-.pill.ok {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-
-.pill.off {
-  color: var(--muted);
-}
-
-.pill.warn {
-  color: var(--warn);
-  border-color: var(--warn);
 }
 
 .muted {
@@ -109,100 +451,648 @@ a {
   font-size: 0.8rem;
 }
 
+.mono {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+.link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
 /* ------------------------------------------------------------------ *
- * Phase 1: top navigation, auth screen, forms, tables, buttons
+ * Dashboard grids
  * ------------------------------------------------------------------ */
 
-.topbar {
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
-.topbar-inner {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 12px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 16px;
-  flex-wrap: wrap;
+  margin-top: 4px;
 }
 
-.topbar .brand {
-  gap: 20px;
-  align-items: center;
+.dash-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
 }
 
-.brand-name {
-  font-weight: 700;
-  font-size: 1.1rem;
+.dash-grid.c-2-1 {
+  grid-template-columns: 2fr 1fr;
 }
 
-.nav {
+.dash-grid.c-1-1 {
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 1080px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dash-grid.c-2-1,
+  .dash-grid.c-1-1 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * KPI tiles
+ * ------------------------------------------------------------------ */
+
+.kpi {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
   display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.nav-link {
+.kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-title {
+  font-size: 0.82rem;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.kpi-head .kpi-icon {
   color: var(--muted);
-  text-decoration: none;
-  padding: 6px 10px;
+  opacity: 0.8;
+}
+
+.kpi-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.kpi-value .num {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.kpi-value .num.pos {
+  color: var(--ok);
+}
+
+.kpi-delta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.kpi-delta.up {
+  color: var(--ok);
+}
+.kpi-delta.down {
+  color: var(--danger);
+}
+
+.kpi-caption {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Incident volume trend (stacked bar chart)
+ * ------------------------------------------------------------------ */
+
+.chart {
+  width: 100%;
+  height: 230px;
+  display: block;
+  overflow: visible;
+}
+
+.chart-xaxis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin-top: 6px;
+}
+
+.chart-legend,
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text-2);
+}
+
+.legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+/* ------------------------------------------------------------------ *
+ * Severity distribution
+ * ------------------------------------------------------------------ */
+
+.sev-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 4px 0 18px;
+  background: var(--panel-2);
+}
+
+.sev-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.sev-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sev-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.sev-list li:last-child {
+  border-bottom: none;
+}
+
+.sev-list .sev-name {
+  flex: 1 1 auto;
+}
+
+.sev-list .sev-count {
+  font-weight: 700;
+}
+
+.sev-list .sev-pct {
+  color: var(--muted);
+  font-size: 0.82rem;
+  min-width: 52px;
+  text-align: right;
+}
+
+/* ------------------------------------------------------------------ *
+ * Buttons
+ * ------------------------------------------------------------------ */
+
+.btn {
+  font-family: inherit;
+  font-size: 0.86rem;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.btn.primary:hover {
+  background: #2545c7;
+  color: #fff;
+}
+
+.btn.ghost {
+  background: transparent;
+}
+
+.btn.sm {
+  padding: 5px 11px;
+  font-size: 0.8rem;
+}
+
+.linkbtn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.btn:focus-visible,
+.linkbtn:focus-visible,
+.nav-item:focus-visible,
+.icon-btn:focus-visible,
+.field input:focus,
+.field select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Pills / tags
+ * ------------------------------------------------------------------ */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--panel-2);
+  color: var(--text-2);
+}
+
+.pill.sm {
+  font-size: 0.7rem;
+  padding: 1px 8px;
+}
+
+.pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+/* Pills that should not show the leading dot. */
+.pill.no-dot::before {
+  display: none;
+}
+
+.pill.ok {
+  color: var(--ok);
+  background: var(--ok-weak);
+}
+.pill.warn {
+  color: var(--warn);
+  background: var(--warn-weak);
+}
+.pill.off {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+/* Severity (shared with incident severity, FR). */
+.pill.crit-critical,
+.pill.sev-critical {
+  color: var(--sev-critical);
+  background: var(--danger-weak);
+}
+.pill.crit-high,
+.pill.sev-high {
+  color: #d9480f;
+  background: rgba(247, 103, 7, 0.12);
+}
+.pill.crit-medium,
+.pill.sev-medium {
+  color: var(--warn);
+  background: var(--warn-weak);
+}
+.pill.crit-low,
+.pill.sev-low {
+  color: var(--sev-low);
+  background: rgba(76, 110, 245, 0.12);
+}
+
+/* Service-health pills. */
+.pill.health-healthy {
+  color: var(--ok);
+  background: var(--ok-weak);
+}
+.pill.health-at-risk {
+  color: var(--warn);
+  background: var(--warn-weak);
+}
+.pill.health-degraded {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+
+/* Incident lifecycle status pills (FR-08). */
+.pill.status-new,
+.pill.status-triaging {
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+.pill.status-investigating,
+.pill.status-open,
+.pill.status-mitigating {
+  color: var(--warn);
+  background: var(--warn-weak);
+}
+.pill.status-resolved {
+  color: var(--ok);
+  background: var(--ok-weak);
+}
+.pill.status-closed {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+/* Investigation lifecycle pills (§6.5). */
+.pill.inv-queued,
+.pill.inv-planning {
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+.pill.inv-running,
+.pill.inv-awaiting-evidence,
+.pill.inv-awaiting-approval,
+.pill.inv-partially-completed {
+  color: var(--warn);
+  background: var(--warn-weak);
+}
+.pill.inv-completed {
+  color: var(--ok);
+  background: var(--ok-weak);
+}
+.pill.inv-failed {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+.pill.inv-cancelled {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+/* Agent task status pills. */
+.pill.task-queued,
+.pill.task-retrying {
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+.pill.task-running {
+  color: var(--warn);
+  background: var(--warn-weak);
+}
+.pill.task-succeeded {
+  color: var(--ok);
+  background: var(--ok-weak);
+}
+.pill.task-failed {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+.pill.task-skipped,
+.pill.task-cancelled {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+/* Inline investigation-progress label used in the dashboard table. */
+.inv-progress {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.inv-progress.running {
+  color: var(--accent);
+}
+.inv-progress.ready {
+  color: var(--ok);
+}
+.inv-progress.triaged,
+.inv-progress.monitoring {
+  color: var(--muted);
+}
+
+/* Code chips for affected services. */
+.code-chip {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  padding: 1px 7px;
+  border-radius: 6px;
+  margin: 0 4px 2px 0;
+  display: inline-block;
+}
+
+/* ------------------------------------------------------------------ *
+ * Tables
+ * ------------------------------------------------------------------ */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: var(--panel-2);
+}
+
+.table .right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ *
+ * Service health list
+ * ------------------------------------------------------------------ */
+
+.svc-health {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.svc-health li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.svc-health li:last-child {
+  border-bottom: none;
+}
+
+.svc-health .svc-name {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.svc-health .svc-metrics {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Recent activity feed
+ * ------------------------------------------------------------------ */
+
+.activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity li {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.activity li:last-child {
+  border-bottom: none;
+}
+
+.activity-icon {
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
-  font-size: 0.9rem;
-}
-
-.nav-link:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.nav-link.active {
-  color: var(--text);
-  background: rgba(91, 141, 239, 0.15);
-}
-
-.account {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  background: var(--panel-2);
+  color: var(--text-2);
 }
 
-.page-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  margin-bottom: 8px;
+.activity-icon.agent {
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+.activity-icon.log {
+  background: var(--danger-weak);
+  color: var(--danger);
+}
+.activity-icon.user {
+  background: var(--ok-weak);
+  color: var(--ok);
+}
+.activity-icon.report {
+  background: var(--warn-weak);
+  color: var(--warn);
 }
 
-.page-head h1 {
-  margin: 0;
-  font-size: 1.5rem;
+.activity-body {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+.activity-text {
+  font-size: 0.86rem;
+  line-height: 1.45;
 }
 
-.panel-head h2 {
-  margin: 0;
+.activity-meta {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 3px;
 }
 
-/* --- Auth screen --- */
+/* ------------------------------------------------------------------ *
+ * Information-kind tags (§10): facts vs hypotheses vs recommendations
+ * ------------------------------------------------------------------ */
+
+.kind {
+  display: inline-block;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-weight: 700;
+}
+.kind.fact {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.kind.hypothesis {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.kind.recommendation {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.kind.note {
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * Auth screen
+ * ------------------------------------------------------------------ */
+
 .auth-shell {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
+  background: var(--bg);
 }
 
 .auth-card {
@@ -212,14 +1102,29 @@ a {
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 28px 28px 24px;
+  box-shadow: var(--shadow-lg);
+}
+
+.auth-card .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .auth-card .brand h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.4rem;
 }
 
-/* --- Forms --- */
+.auth-card .tag {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * Forms
+ * ------------------------------------------------------------------ */
+
 .form {
   display: flex;
   flex-direction: column;
@@ -241,10 +1146,7 @@ a {
   grid-template-columns: 1fr 1fr 1fr;
 }
 
-.span2 {
-  grid-column: 1 / -1;
-}
-
+.span2,
 .span3 {
   grid-column: 1 / -1;
 }
@@ -257,13 +1159,14 @@ a {
 
 .field > span {
   font-size: 0.82rem;
-  color: var(--muted);
+  color: var(--text-2);
+  font-weight: 500;
 }
 
 .field input,
 .field select {
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   color: var(--text);
   padding: 9px 11px;
@@ -271,172 +1174,33 @@ a {
   font-family: inherit;
 }
 
-.field input:focus,
-.field select:focus,
-.btn:focus-visible,
-.linkbtn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .hint {
   font-size: 0.75rem;
   color: var(--muted);
-}
-
-/* --- Buttons --- */
-.btn {
-  font-family: inherit;
-  font-size: 0.9rem;
-  padding: 9px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.btn:hover {
-  border-color: var(--accent);
-}
-
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0b0f1a;
-  font-weight: 600;
-}
-
-.btn.ghost {
-  background: transparent;
-}
-
-.btn.sm {
-  padding: 5px 11px;
-  font-size: 0.8rem;
-}
-
-.linkbtn {
-  background: none;
-  border: none;
-  color: var(--accent);
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
 }
 
 .switch {
   margin-top: 18px;
 }
 
-/* --- Alerts --- */
+/* ------------------------------------------------------------------ *
+ * Alerts
+ * ------------------------------------------------------------------ */
+
 .alert {
-  background: rgba(240, 180, 41, 0.1);
-  border: 1px solid var(--warn);
-  color: var(--warn);
+  background: var(--danger-weak);
+  border: 1px solid rgba(214, 51, 108, 0.4);
+  color: var(--danger);
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 0.85rem;
-}
-
-/* --- Tables --- */
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
-.table th {
-  text-align: left;
-  color: var(--muted);
-  font-weight: 600;
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-}
-
-.table td {
-  padding: 10px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-
-.table tr:last-child td {
-  border-bottom: none;
-}
-
-.table .right {
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* --- Criticality pills --- */
-.pill.crit-low {
-  color: var(--muted);
-}
-.pill.crit-medium {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.pill.crit-high {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-.pill.crit-critical {
-  color: #ff6b6b;
-  border-color: #ff6b6b;
+  margin-top: 16px;
 }
 
 /* ------------------------------------------------------------------ *
- * Phase 2: incident status pills, timeline, event cards
+ * Timeline + event cards (incident detail)
  * ------------------------------------------------------------------ */
 
-.pill.sm {
-  font-size: 0.72rem;
-  padding: 1px 8px;
-}
-
-/* Lifecycle status pills (FR-08). New/Triaging are neutral; active states warm;
-   Resolved positive; Closed muted. */
-.pill.status-new,
-.pill.status-triaging {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.pill.status-investigating,
-.pill.status-open,
-.pill.status-mitigating {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-.pill.status-resolved {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-.pill.status-closed {
-  color: var(--muted);
-}
-
-.link {
-  color: var(--accent);
-  text-decoration: none;
-}
-.link:hover {
-  text-decoration: underline;
-}
-
-.mono {
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-}
-
-/* Timeline (SRS §10 incident detail) */
 .timeline {
   list-style: none;
   margin: 0;
@@ -466,12 +1230,12 @@ a {
   flex-wrap: wrap;
 }
 
-/* Event cards (observed facts) */
 .event-card {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 14px;
   margin-top: 12px;
+  background: var(--panel-2);
 }
 .event-head {
   display: flex;
@@ -481,127 +1245,21 @@ a {
   margin-bottom: 4px;
 }
 .stack {
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: #0b1120;
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 0.78rem;
   overflow-x: auto;
   white-space: pre;
   margin: 8px 0 0;
-  color: var(--muted);
-}
-
-@media (max-width: 640px) {
-  .form.grid2,
-  .form.grid3 {
-    grid-template-columns: 1fr;
-  }
+  color: #c4ccdc;
 }
 
 /* ------------------------------------------------------------------ *
- * Phase 3: investigation trace (SRS §10)
+ * Budget meters (FR-13 explainability)
  * ------------------------------------------------------------------ */
 
-/* Investigation lifecycle pills (§6.5). Running/planning warm, Queued neutral,
-   Completed positive, Failed red, Partially Completed warm, Cancelled muted. */
-.pill.inv-queued,
-.pill.inv-planning {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.pill.inv-running,
-.pill.inv-awaiting-evidence,
-.pill.inv-awaiting-approval,
-.pill.inv-partially-completed {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-.pill.inv-completed {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-.pill.inv-failed {
-  color: #ff6b6b;
-  border-color: #ff6b6b;
-}
-.pill.inv-cancelled {
-  color: var(--muted);
-}
-
-/* Agent task status pills. */
-.pill.task-queued,
-.pill.task-retrying {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.pill.task-running {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-.pill.task-succeeded {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-.pill.task-failed {
-  color: #ff6b6b;
-  border-color: #ff6b6b;
-}
-.pill.task-skipped,
-.pill.task-cancelled {
-  color: var(--muted);
-}
-
-/* Information-kind tags (§10): visually distinguish observed facts, AI
-   hypotheses, and recommendations so users never mistake one for another. */
-.kind {
-  display: inline-block;
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 1px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  font-weight: 600;
-}
-.kind.fact {
-  color: var(--ok);
-  border-color: var(--ok);
-}
-.kind.hypothesis {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.kind.recommendation {
-  color: var(--warn);
-  border-color: var(--warn);
-}
-.kind.note {
-  color: var(--muted);
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 4px 0 10px;
-}
-
-.task-card {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-top: 10px;
-  background: var(--bg);
-}
-.task-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* Budget meters (FR-13 explainability). */
 .meter {
   height: 6px;
   border-radius: 4px;
@@ -615,11 +1273,25 @@ a {
   background: var(--accent);
 }
 .meter.over > span {
-  background: #ff6b6b;
+  background: var(--danger);
+}
+
+.task-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 10px;
+  background: var(--panel-2);
+}
+.task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ------------------------------------------------------------------ *
- * Phase 3.5: service map (SRS §10, FR-17)
+ * Service map (SRS §10, FR-17)
  * ------------------------------------------------------------------ */
 
 .svc-map {
@@ -629,29 +1301,25 @@ a {
   margin-top: 8px;
 }
 
-/* Dependency edges (source → target = "source depends on target"). */
 .svc-edge {
-  stroke: var(--border);
+  stroke: var(--border-strong);
   stroke-width: 1.5;
 }
 .svc-edge.active {
   stroke: var(--accent);
   stroke-width: 2.5;
 }
-/* Arrowhead inherits each edge's stroke colour (active edges → accent).
-   The first declaration is a fallback for engines without context-stroke. */
 .svc-arrow {
-  fill: var(--border);
+  fill: var(--border-strong);
   fill: context-stroke;
 }
 
-/* Service nodes. Clickable; highlight class is set by traversal state. */
 .svc-node {
   cursor: pointer;
 }
 .svc-node circle {
-  fill: var(--bg);
-  stroke: var(--border);
+  fill: var(--panel);
+  stroke: var(--border-strong);
   stroke-width: 2;
 }
 .svc-node:hover circle {
@@ -667,17 +1335,15 @@ a {
 .svc-node.selected circle {
   stroke: var(--warn);
   stroke-width: 3;
-  fill: rgba(240, 180, 41, 0.12);
+  fill: var(--warn-weak);
 }
-/* A service the selected one relies on (candidate upstream cause). */
 .svc-node.dependency circle {
   stroke: var(--accent);
-  fill: rgba(91, 141, 239, 0.12);
+  fill: var(--accent-weak);
 }
-/* A service that relies on the selected one (blast radius). */
 .svc-node.dependent circle {
   stroke: var(--ok);
-  fill: rgba(55, 211, 153, 0.12);
+  fill: var(--ok-weak);
 }
 .svc-label {
   fill: var(--text);
@@ -691,7 +1357,6 @@ a {
   pointer-events: none;
 }
 
-/* Neighbourhood detail (two columns under the map). */
 .hood {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -724,7 +1389,31 @@ a {
   border-bottom: none;
 }
 
+/* ------------------------------------------------------------------ *
+ * Responsive
+ * ------------------------------------------------------------------ */
+
+@media (max-width: 860px) {
+  .sidebar {
+    display: none;
+  }
+  .topbar,
+  .content,
+  .shell {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .user-chip .user-name,
+  .user-chip .user-role {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
+  .form.grid2,
+  .form.grid3 {
+    grid-template-columns: 1fr;
+  }
   .hood {
     grid-template-columns: 1fr;
   }

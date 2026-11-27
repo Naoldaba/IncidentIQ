@@ -133,13 +133,10 @@ function ServiceMapContent() {
   return (
     <>
       <div className="page-head">
-        <div>
-          <h1>Service map</h1>
-          <p className="sub">
-            Registered services and their dependency relationships (FR-17). Select a
-            service to trace what it relies on and what relies on it.
-          </p>
-        </div>
+        <p className="sub">
+          Registered services and their dependency relationships (FR-17). Select a
+          service to trace what it relies on and what relies on it.
+        </p>
         {selectedId && (
           <button className="btn ghost sm" onClick={() => setSelectedId(null)}>
             Clear selection

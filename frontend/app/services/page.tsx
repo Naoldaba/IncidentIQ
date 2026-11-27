@@ -62,14 +62,9 @@ function ServicesContent() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Services</h1>
-          <p className="sub">
-            Register monitored services and map their dependencies (FR-02, FR-17).
-          </p>
-        </div>
-      </div>
+      <p className="sub">
+        Register monitored services and map their dependencies (FR-02, FR-17).
+      </p>
 
       {loadError && <div className="alert">{loadError}</div>}
 
