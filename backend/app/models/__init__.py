@@ -23,6 +23,7 @@ from app.models.findings import ChangeReference, Hypothesis, IncidentRelation
 from app.models.incident import Incident
 from app.models.integration import Integration
 from app.models.investigation import AgentTask, Evidence, Investigation
+from app.models.risk import RiskAssessment
 from app.models.service import Service, ServiceDependency
 from app.models.workspace import User, Workspace
 
@@ -43,4 +44,5 @@ __all__ = [
     "IncidentRelation",
     "ChangeReference",
     "Hypothesis",
+    "RiskAssessment",
 ]

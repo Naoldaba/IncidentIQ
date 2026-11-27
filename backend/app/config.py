@@ -78,6 +78,29 @@ class Settings(BaseSettings):
     # --- Source control: GitHub (optional) ----------------------------------
     github_token: str = Field(default="")
 
+    # --- Risk assessment (Phase 5, FR-39/40, §4.7) --------------------------
+    # Configurable factor weights (must total 100). Each is an integer
+    # percentage. The engine validates the sum at calculation time.
+    risk_weight_service_criticality: int = Field(default=25)
+    risk_weight_user_impact: int = Field(default=25)
+    risk_weight_error_rate: int = Field(default=20)
+    risk_weight_availability_impact: int = Field(default=15)
+    risk_weight_incident_duration: int = Field(default=10)
+    risk_weight_dependency_impact: int = Field(default=5)
+
+    # Priority thresholds — each is the lower bound of that tier's score range.
+    risk_threshold_p1: int = Field(default=85)   # P1 Critical: 85–100
+    risk_threshold_p2: int = Field(default=65)   # P2 High:     65–84
+    risk_threshold_p3: int = Field(default=40)   # P3 Medium:   40–64
+    # P4 Low: 0–39 (implicit — anything below P3 threshold)
+
+    # Missing-data policy: "redistribute" | "midpoint" | "zero"
+    risk_missing_data_policy: str = Field(default="redistribute")
+
+    # Bumped when weight/threshold configuration changes so historical
+    # assessments record which config produced them (NFR-15).
+    risk_config_version: str = Field(default="1.0.0")
+
     # --- Notifications (optional, Phase 8) ----------------------------------
     slack_bot_token: str = Field(default="")
     slack_signing_secret: str = Field(default="")
@@ -128,6 +151,27 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host)
+
+    @property
+    def risk_weights(self) -> dict[str, int]:
+        """Factor name → integer weight (should total 100)."""
+        return {
+            "service_criticality": self.risk_weight_service_criticality,
+            "user_impact": self.risk_weight_user_impact,
+            "error_rate": self.risk_weight_error_rate,
+            "availability_impact": self.risk_weight_availability_impact,
+            "incident_duration": self.risk_weight_incident_duration,
+            "dependency_impact": self.risk_weight_dependency_impact,
+        }
+
+    @property
+    def risk_thresholds(self) -> dict[str, int]:
+        """Priority tier → lower bound of its score range."""
+        return {
+            "P1": self.risk_threshold_p1,
+            "P2": self.risk_threshold_p2,
+            "P3": self.risk_threshold_p3,
+        }
 
     def provider_status(self) -> dict[str, bool]:
         """Booleans only — NEVER the secret values (NFR-01)."""

@@ -51,6 +51,7 @@ from app.orchestration.audit import record_audit
 from app.orchestration.context import build_context
 from app.orchestration.retrieval import resolve_repo_retrieval
 from app.orchestration.states import transition_investigation
+from app.risk.service import calculate_risk as _calculate_risk
 from app.logging_config import get_logger
 
 logger = get_logger("incidentiq.orchestrator")
@@ -286,6 +287,8 @@ def delegate_after_task(
     if investigation.status in TERMINAL_INVESTIGATION_STATUSES:
         return []
     if task.agent_type == AGENT_TRIAGE:
+        # Risk assessment runs after triage (§4.7): "after initial triage".
+        _trigger_risk_calculation(db, investigation)
         return _delegate_specialists(db, investigation, task)
     if task.agent_type in WAVE1_SPECIALISTS:
         return _maybe_delegate_rca(db, investigation, task)
@@ -432,6 +435,25 @@ def _maybe_delegate_rca(
     return [rca_task]
 
 
+def _trigger_risk_calculation(db: Session, investigation: Investigation) -> None:
+    """Calculate risk after triage and whenever impact changes (§4.7).
+
+    Each calculation is a new row — the prior assessment is retained in history.
+    Errors are logged but never block the investigation flow.
+    """
+    try:
+        incident = db.get(Incident, investigation.incident_id)
+        if incident is not None:
+            _calculate_risk(
+                db, incident, investigation_id=investigation.id, commit=False,
+            )
+    except Exception:  # noqa: BLE001
+        logger.exception(
+            "Risk calculation failed for investigation %s; continuing.",
+            investigation.id,
+        )
+
+
 def _has_runnable_tasks(db: Session, investigation_id: uuid.UUID) -> bool:
     count = db.scalar(
         select(func.count())
@@ -479,6 +501,10 @@ def maybe_finalize(db: Session, investigation: Investigation) -> bool:
     transition_investigation(investigation, target)
     investigation.completed_at = func.now()
     investigation.final_summary = _compose_summary(db, investigation, counts)
+
+    # Recalculate risk with updated evidence (§4.7: "whenever material impact
+    # information changes"). Retains the prior assessment in history.
+    _trigger_risk_calculation(db, investigation)
 
     record_audit(
         db,
@@ -541,4 +567,13 @@ def _compose_summary(
     rca = _succeeded_output(db, investigation.id, AGENT_RCA)
     if rca and rca.get("top_hypothesis"):
         parts.append(f"Leading hypothesis: {rca['top_hypothesis']}")
+
+    # Include the latest risk score if available (§6.6).
+    from app.risk.service import get_latest_assessment
+    risk = get_latest_assessment(db, investigation.incident_id)
+    if risk:
+        parts.append(
+            f"Risk: {risk.score}/100 ({risk.effective_priority})."
+        )
+
     return " ".join(parts)

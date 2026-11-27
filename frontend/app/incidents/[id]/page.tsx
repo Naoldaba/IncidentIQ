@@ -28,6 +28,7 @@ import {
   Hypotheses,
   RelatedIncidents,
 } from "../../../components/findings";
+import { RiskPanel } from "../../../components/RiskPanel";
 
 function fmt(ts: string): string {
   try {
@@ -216,6 +217,7 @@ function DetailContent({ id }: { id: string }) {
         </div>
       </section>
 
+      <RiskPanel incidentId={incident.id} />
       <InvestigationList incidentId={incident.id} />
       <Findings incidentId={incident.id} />
       <Timeline entries={incident.timeline} />

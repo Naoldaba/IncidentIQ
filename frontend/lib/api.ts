@@ -379,6 +379,69 @@ export type InvestigationTrace = Investigation & {
   evidence: Evidence[];
 } & InvestigationFindings;
 
+// ---- Phase 5: risk assessment & priority (FR-39/40, §4.7, NFR-15) ----
+
+export type RiskFactorDetail = {
+  name: string;
+  weight_percent: number;
+  normalized_value: number | null; // null = unknown
+  contribution: number;
+  is_unknown: boolean;
+};
+
+export type RiskAssessment = {
+  id: string;
+  incident_id: string;
+  investigation_id: string | null;
+  score: number; // 0–100
+  priority: string; // P1–P4
+  effective_priority: string; // after override, if any
+  factors: RiskFactorDetail[];
+  unknown_factors: string[];
+  missing_data_policy: string;
+  config_version: string;
+  is_override: boolean;
+  override_priority: string | null;
+  override_rationale: string | null;
+  override_by_user_id: string | null;
+  created_at: string;
+};
+
+export type RiskAssessmentSummary = {
+  score: number;
+  priority: string;
+  effective_priority: string;
+  is_override: boolean;
+  unknown_factor_count: number;
+};
+
+export type RiskConfig = {
+  weights: Record<string, number>;
+  thresholds: Record<string, number>;
+  missing_data_policy: string;
+  version: string;
+};
+
+export type RiskHistory = {
+  assessments: RiskAssessment[];
+};
+
+export const PRIORITY_LABELS: Record<string, string> = {
+  P1: "Critical",
+  P2: "High",
+  P3: "Medium",
+  P4: "Low",
+};
+
+export const FACTOR_LABELS: Record<string, string> = {
+  service_criticality: "Service Criticality",
+  user_impact: "User Impact",
+  error_rate: "Error Rate",
+  availability_impact: "Availability Impact",
+  incident_duration: "Incident Duration",
+  dependency_impact: "Dependency Impact",
+};
+
 export type AuditEvent = {
   id: string;
   actor_kind: string;
