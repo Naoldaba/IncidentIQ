@@ -97,5 +97,6 @@ class Anomaly(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=True,
     )
 
-    # Extra metadata (e.g. event type breakdown, contributing services).
-    metadata: Mapped[dict | None] = mapped_column(JSON(), nullable=True)
+    extra_metadata: Mapped[dict | None] = mapped_column(
+        "extra_metadata", JSON(), nullable=True,
+    )
