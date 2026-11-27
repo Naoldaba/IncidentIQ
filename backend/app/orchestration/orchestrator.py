@@ -61,6 +61,27 @@ logger = get_logger("incidentiq.orchestrator")
 # delegated in a second wave once these complete so it reasons over their evidence.
 WAVE1_SPECIALISTS = (AGENT_CORRELATION, AGENT_REPOSITORY, AGENT_HISTORICAL)
 
+# Days to look back for recurrence count (Phase 9, §6.4).
+_RECURRENCE_WINDOW_DAYS = 30
+
+
+def _count_prior_incidents(
+    db: Session, workspace_id: uuid.UUID, service_name: str,
+) -> int:
+    """Count prior incidents on the same service in the recurrence window (Phase 9)."""
+    from datetime import datetime, timedelta, timezone
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=_RECURRENCE_WINDOW_DAYS)
+    return db.scalar(
+        select(func.count())
+        .select_from(Incident)
+        .where(
+            Incident.workspace_id == workspace_id,
+            Incident.service_name == service_name,
+            Incident.created_at >= cutoff,
+        )
+    ) or 0
+
 
 class DelegationRejected(RuntimeError):
     """Raised when a requested delegation would duplicate in-flight work (§6.8)."""
@@ -301,11 +322,39 @@ def delegate_after_task(
 def _delegate_specialists(
     db: Session, investigation: Investigation, triage_task: AgentTask
 ) -> list[AgentTask]:
-    """Select specialists from triage output + service/integration signals (FR-10)."""
+    """Select specialists from triage output + service/integration signals (FR-10).
+
+    Phase 9 refinement (§6.4): delegation uses the Phase 3.5 dependency graph
+    and historical patterns as additional context for agent selection. When the
+    incident service has many dependents (blast-radius) the correlation reason
+    is enriched; when prior incidents recur on the same service the historical
+    agent is preferred even without a knowledge base.
+    """
     context = build_context(db, investigation)
     selected: list[dict] = []
     skipped: list[dict] = []
     to_enqueue: list[tuple[str, str]] = []  # (agent_type, reason)
+
+    # --- Dependency-aware enrichment (Phase 9, §6.4) -------------------------
+    dep_detail = ""
+    if context.dependencies:
+        n_deps = context.dependencies.transitive_dependency_count
+        n_dependents = context.dependencies.transitive_dependent_count
+        if n_dependents > 0 or n_deps > 0:
+            dep_detail = (
+                f" Service has {n_deps} upstream dependency(ies) and "
+                f"{n_dependents} downstream dependent(s) in the dependency graph."
+            )
+
+    # --- Historical recurrence signal (Phase 9, §6.4) -----------------------
+    recurrence_count = _count_prior_incidents(
+        db, investigation.workspace_id, context.incident.service_name,
+    )
+    recurrence_detail = ""
+    if recurrence_count > 2:
+        recurrence_detail = (
+            f" Service has {recurrence_count} prior incidents (recurrence pattern)."
+        )
 
     # --- Correlation: always run — determining relatedness (incl. "none found")
     # is itself a useful, cheap analytical result (FR-16). -------------------
@@ -313,6 +362,7 @@ def _delegate_specialists(
     corr_reason = (
         f"Scan {cand} candidate incident(s) for duplicates, correlated failures, and "
         "dependency cascades (time, fingerprint, trace, dependency signals)."
+        + dep_detail
     )
     selected.append({"agent_type": AGENT_CORRELATION, "reason": corr_reason})
     to_enqueue.append((AGENT_CORRELATION, corr_reason))
@@ -325,12 +375,22 @@ def _delegate_specialists(
     else:
         skipped.append({"agent_type": AGENT_REPOSITORY, "reason": repo_plan.reason})
 
-    # --- Historical Intelligence: when the knowledge base has approved records --
+    # --- Historical Intelligence: when the knowledge base has approved records
+    # or when recurrence patterns suggest historical context is valuable (Phase 9).
     knowledge_plan = resolve_knowledge_retrieval(db, investigation.workspace_id)
     if knowledge_plan.available:
         hist_reason = (
             f"Knowledge base has {knowledge_plan.record_count} approved record(s); "
             "retrieving similar historical incidents (FR-21)."
+            + recurrence_detail
+        )
+        selected.append({"agent_type": AGENT_HISTORICAL, "reason": hist_reason})
+        to_enqueue.append((AGENT_HISTORICAL, hist_reason))
+    elif recurrence_count > 2:
+        hist_reason = (
+            f"No approved knowledge records, but service has {recurrence_count} "
+            "prior incidents (recurrence pattern); running historical analysis "
+            "for pattern detection (Phase 9 refinement, §6.4)."
         )
         selected.append({"agent_type": AGENT_HISTORICAL, "reason": hist_reason})
         to_enqueue.append((AGENT_HISTORICAL, hist_reason))

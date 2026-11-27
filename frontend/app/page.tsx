@@ -17,7 +17,7 @@
 import Link from "next/link";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 
-import { Incident, apiFetch } from "../lib/api";
+import { Incident, ReliabilityOverview, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { AppShell } from "../components/AppShell";
 import {
@@ -295,12 +295,16 @@ function trendFromIncidents(
 function DashboardContent() {
   const { token } = useAuth();
   const [incidents, setIncidents] = useState<Incident[] | null>(null);
+  const [analytics, setAnalytics] = useState<ReliabilityOverview | null>(null);
 
   useEffect(() => {
     if (!token) return;
     apiFetch<Incident[]>("/api/incidents", { token })
       .then(setIncidents)
       .catch(() => setIncidents([]));
+    apiFetch<ReliabilityOverview>("/api/analytics/overview?days=7", { token })
+      .then(setAnalytics)
+      .catch(() => {});
   }, [token]);
 
   const hasLive = (incidents?.length ?? 0) > 0;
@@ -347,8 +351,12 @@ function DashboardContent() {
         <Kpi
           title="Mean Time to Resolve"
           icon={<CheckCircleIcon />}
-          value="24m 40s"
-          delta={{ text: "-19% vs 7d", tone: "up" }}
+          value={
+            analytics?.mttr_hours != null
+              ? `${analytics.mttr_hours.toFixed(1)}h`
+              : "24m 40s"
+          }
+          delta={{ text: analytics ? `${analytics.resolved_incidents} resolved` : "-19% vs 7d", tone: "up" }}
           caption="Target SLA: < 30m for P1/P2"
         />
         <Kpi

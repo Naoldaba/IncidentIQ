@@ -101,6 +101,11 @@ class Settings(BaseSettings):
     # assessments record which config produced them (NFR-15).
     risk_config_version: str = Field(default="1.0.0")
 
+    # --- Anomaly detection (Phase 9, FR-30, §4.5, §13.3) --------------------
+    anomaly_threshold: float = Field(default=2.0)
+    anomaly_baseline_window_hours: int = Field(default=168)  # 7 days
+    anomaly_min_baseline_points: int = Field(default=24)
+
     # --- Notifications (optional, Phase 8) ----------------------------------
     slack_bot_token: str = Field(default="")
     slack_signing_secret: str = Field(default="")

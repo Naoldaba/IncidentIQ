@@ -215,6 +215,25 @@ export function AlertIcon({ size = 18, className }: IconProps) {
   );
 }
 
+export function AnomalyIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <polyline points="4 18 8 14 12 16 16 8 20 12" />
+      <circle cx="20" cy="12" r="2" fill="currentColor" stroke="none" />
+      <path d="M4 22h16" />
+    </svg>
+  );
+}
+
+export function AnalyticsIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M3 3v18h18" />
+      <path d="M7 14l4-4 4 4 5-6" />
+    </svg>
+  );
+}
+
 export function FeedbackIcon({ size = 18, className }: IconProps) {
   return (
     <svg {...base(size, className)}>

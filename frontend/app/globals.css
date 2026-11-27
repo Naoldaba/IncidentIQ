@@ -1345,6 +1345,11 @@ a {
   stroke: var(--ok);
   fill: var(--ok-weak);
 }
+.svc-node.involved circle {
+  stroke: var(--danger);
+  fill: var(--danger-weak);
+  stroke-width: 2.4;
+}
 .svc-label {
   fill: var(--text);
   font-size: 0.78rem;

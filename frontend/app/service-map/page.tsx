@@ -14,9 +14,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
+  AnomalyRecord,
   ApiError,
   DependencyGraph,
   GraphNode,
+  Incident,
   ServiceNeighborhood,
   apiFetch,
 } from "../../lib/api";
@@ -62,6 +64,10 @@ function ServiceMapContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hood, setHood] = useState<ServiceNeighborhood | null>(null);
 
+  // Phase 9: incident-involvement + anomaly highlighting per service node.
+  const [incidentServices, setIncidentServices] = useState<Map<string, number>>(new Map());
+  const [anomalyServices, setAnomalyServices] = useState<Set<string>>(new Set());
+
   const reload = useCallback(async () => {
     if (!token) return;
     try {
@@ -71,6 +77,22 @@ function ServiceMapContent() {
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "Failed to load graph.");
     }
+    // Fetch incident and anomaly signals for node colouring.
+    apiFetch<Incident[]>("/api/incidents", { token })
+      .then((list) => {
+        const open = list.filter(
+          (i) => i.status !== "Resolved" && i.status !== "Closed",
+        );
+        const counts = new Map<string, number>();
+        for (const inc of open) {
+          if (inc.service_name) counts.set(inc.service_name, (counts.get(inc.service_name) ?? 0) + 1);
+        }
+        setIncidentServices(counts);
+      })
+      .catch(() => {});
+    apiFetch<AnomalyRecord[]>("/api/anomalies?status=detected", { token })
+      .then((list) => setAnomalyServices(new Set(list.map((a) => a.service_name))))
+      .catch(() => {});
   }, [token]);
 
   useEffect(() => {
@@ -121,11 +143,19 @@ function ServiceMapContent() {
     return s;
   }, [dependencyIds, dependentIds, selectedId]);
 
-  function nodeClass(id: string): string {
-    if (id === selectedId) return "svc-node selected";
-    if (dependencyIds.has(id)) return "svc-node dependency";
-    if (dependentIds.has(id)) return "svc-node dependent";
-    return "svc-node";
+  function nodeClass(id: string, name: string): string {
+    const base =
+      id === selectedId
+        ? "svc-node selected"
+        : dependencyIds.has(id)
+          ? "svc-node dependency"
+          : dependentIds.has(id)
+            ? "svc-node dependent"
+            : "svc-node";
+    const incCount = incidentServices.get(name) ?? 0;
+    const hasAnomaly = anomalyServices.has(name);
+    if (incCount > 0 || hasAnomaly) return `${base} involved`;
+    return base;
   }
 
   const hasGraph = graph && graph.nodes.length > 0;
@@ -174,6 +204,7 @@ function ServiceMapContent() {
             <span className="kind fact">● relies on this (blast radius)</span>
             <span className="kind hypothesis">● this relies on (upstream)</span>
             <span className="kind recommendation">● selected</span>
+            <span className="kind note" style={{ color: "var(--danger)" }}>● incident / anomaly</span>
           </div>
 
           <svg
@@ -232,7 +263,7 @@ function ServiceMapContent() {
               return (
                 <g
                   key={node.id}
-                  className={nodeClass(node.id)}
+                  className={nodeClass(node.id, node.name)}
                   transform={`translate(${p.x},${p.y})`}
                   role="button"
                   tabIndex={0}

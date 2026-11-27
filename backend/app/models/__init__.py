@@ -17,6 +17,7 @@ Importing this package registers every model on ``Base.metadata`` so Alembic and
 from __future__ import annotations
 
 from app.models.alert_signal import AlertSignal
+from app.models.anomaly import Anomaly
 from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.event import Event, RawPayload
@@ -56,5 +57,6 @@ __all__ = [
     "IncidentNote",
     "Notification",
     "AlertSignal",
+    "Anomaly",
     "FeedbackRecord",
 ]

@@ -635,6 +635,73 @@ export type FeedbackRecord = {
   updated_at: string;
 };
 
+// ---- Phase 9: anomaly detection & reliability analytics (FR-30/31) ----
+
+export type AnomalyRecord = {
+  id: string;
+  workspace_id: string;
+  service_id: string | null;
+  incident_id: string | null;
+  service_name: string;
+  environment: string | null;
+  category: string;
+  anomaly_score: number;
+  threshold: number;
+  baseline_mean: number;
+  baseline_stddev: number;
+  observed_value: number;
+  baseline_window_hours: number;
+  baseline_data_points: number;
+  status: string;
+  description: string | null;
+  detected_at: string | null;
+  created_at: string;
+};
+
+export type SeverityBreakdown = {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+};
+
+export type ServiceIncidentSummary = {
+  service_name: string;
+  total_incidents: number;
+  open_incidents: number;
+  severity_breakdown: SeverityBreakdown;
+  avg_resolution_hours: number | null;
+  recurrence_count: number;
+};
+
+export type DailyTrend = {
+  date: string;
+  total: number;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+};
+
+export type ReliabilityOverview = {
+  total_incidents: number;
+  open_incidents: number;
+  resolved_incidents: number;
+  severity_breakdown: SeverityBreakdown;
+  service_summaries: ServiceIncidentSummary[];
+  daily_trend: DailyTrend[];
+  active_anomaly_count: number;
+  mttr_hours: number | null;
+  mttd_hours: number | null;
+};
+
+export const ANOMALY_STATUSES = [
+  "detected",
+  "promoted",
+  "acknowledged",
+  "dismissed",
+] as const;
+
 export const NOTIFICATION_CHANNELS = ["slack", "email", "in_app"] as const;
 export const ALERT_SEVERITIES = ["critical", "warning", "info"] as const;
 export const FEEDBACK_TYPES = [

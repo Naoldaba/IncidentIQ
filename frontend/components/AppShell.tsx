@@ -13,6 +13,8 @@ import { Incident, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   AlertIcon,
+  AnalyticsIcon,
+  AnomalyIcon,
   BellIcon,
   ClockIcon,
   FeedbackIcon,
@@ -48,6 +50,8 @@ const OPERATIONS: NavEntry[] = [
 const INTELLIGENCE: NavEntry[] = [
   { href: "/knowledge-base", label: "Knowledge Base", icon: KnowledgeIcon },
   { href: "/reports", label: "Reports", icon: ReportsIcon },
+  { href: "/analytics", label: "Analytics", icon: AnalyticsIcon },
+  { href: "/anomalies", label: "Anomalies", icon: AnomalyIcon },
   { href: "/notifications", label: "Notifications", icon: NotificationsIcon },
   { href: "/alerts", label: "Alerts", icon: AlertIcon },
   { href: "/feedback", label: "Feedback", icon: FeedbackIcon },
@@ -75,6 +79,10 @@ function routeMeta(pathname: string): { section: string; title: string } {
     return { section: "Reports", title: "Reports" };
   if (pathname.startsWith("/notifications"))
     return { section: "Notifications", title: "Notifications" };
+  if (pathname.startsWith("/analytics"))
+    return { section: "Analytics", title: "Reliability Analytics" };
+  if (pathname.startsWith("/anomalies"))
+    return { section: "Anomalies", title: "Anomaly Detection" };
   if (pathname.startsWith("/alerts"))
     return { section: "Alerts", title: "Alert Signals" };
   if (pathname.startsWith("/feedback"))
