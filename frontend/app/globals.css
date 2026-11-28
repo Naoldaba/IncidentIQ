@@ -183,12 +183,16 @@ a {
 }
 
 .nav-badge {
-  font-size: 0.72rem;
+  font-size: 0.6rem;
   font-weight: 700;
-  padding: 1px 8px;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  padding: 0 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--rail-text);
+  text-align: center;
 }
 
 .nav-badge.alert {

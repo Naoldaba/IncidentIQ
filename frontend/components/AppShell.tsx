@@ -138,6 +138,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setSidebarOpen(false);
   }, [pathname]);
 
+  // Mark incidents as viewed when visiting the incidents page.
+  useEffect(() => {
+    if (pathname?.startsWith("/incidents")) {
+      try { localStorage.setItem("incidentiq.incidents_viewed_at", new Date().toISOString()); } catch {}
+    }
+  }, [pathname]);
+
   useEffect(() => {
     if (!loading && !user) router.replace("/signin");
   }, [loading, user, router]);
@@ -146,16 +153,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!token) return;
     apiFetch<Incident[]>("/api/incidents", { token })
       .then((list) => {
-        const open = list.filter(
-          (i) => i.status !== "Resolved" && i.status !== "Closed",
-        ).length;
+        let lastViewed: string | null = null;
+        try { lastViewed = localStorage.getItem("incidentiq.incidents_viewed_at"); } catch {}
+        const unseen = lastViewed
+          ? list.filter((i) => i.status !== "Resolved" && i.status !== "Closed" && i.created_at > lastViewed).length
+          : list.filter((i) => i.status !== "Resolved" && i.status !== "Closed").length;
         const investigating = list.filter((i) =>
           ["Triaging", "Investigating", "Mitigating"].includes(i.status),
         ).length;
-        setCounts({ open, investigating });
+        setCounts({ open: unseen, investigating });
       })
       .catch(() => setCounts(null));
-  }, [token]);
+  }, [token, pathname]);
 
   if (loading) {
     return (
