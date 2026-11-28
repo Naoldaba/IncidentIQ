@@ -11,6 +11,7 @@ the action (FR-27, §12). Production-changing actions remain **prohibited**
 
 from __future__ import annotations
 
+import re
 import uuid
 
 import httpx
@@ -23,6 +24,9 @@ from app.logging_config import get_logger
 logger = get_logger("incidentiq.github_issues")
 
 _HTTP_TIMEOUT_SECONDS = 10.0
+
+
+_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 
 
 def create_github_issue(
@@ -40,6 +44,8 @@ def create_github_issue(
     from the workspace Integration first, then falls back to the global env var.
     Never exposes the token to agents or the browser (§8.2).
     """
+    if not _REPO_RE.match(repo_full_name):
+        raise ValueError(f"Invalid repository name: {repo_full_name!r}")
     token: str | None = None
     if db is not None and workspace_id is not None:
         token = resolve_github_token(db, workspace_id)
