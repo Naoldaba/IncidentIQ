@@ -1,11 +1,14 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+// Profile management page. Two-column layout: avatar/identity on the left,
+// personal info and password forms on the right.
+
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { ApiError, AuthUser, apiFetch } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
+import { useProfilePicture } from "../../lib/useProfilePicture";
 import { AppShell } from "../../components/AppShell";
-import { LockIcon, UserIcon } from "../../components/icons";
 
 function initials(name: string | undefined): string {
   if (!name) return "··";
@@ -15,10 +18,61 @@ function initials(name: string | undefined): string {
   return (first + last).toUpperCase() || "··";
 }
 
-function ProfileContent() {
-  const { user, token } = useAuth();
+function PasswordInput({
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  autoComplete: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div style={{ position: "relative" }}>
+      <input
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        minLength={8}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        style={{ width: "100%", paddingRight: 40 }}
+      />
+      <button
+        type="button"
+        onClick={() => setShow(!show)}
+        aria-label={show ? "Hide password" : "Show password"}
+        style={{
+          position: "absolute",
+          right: 8,
+          top: "50%",
+          transform: "translateY(-50%)",
+          background: "none",
+          border: "none",
+          color: "var(--muted)",
+          cursor: "pointer",
+          padding: 4,
+          fontSize: "0.78rem",
+        }}
+      >
+        {show ? "Hide" : "Show"}
+      </button>
+    </div>
+  );
+}
 
-  const [name, setName] = useState(user?.name ?? "");
+function ProfileContent() {
+  const { user, token, refreshUser } = useAuth();
+  const { picture, uploading, upload, remove } = useProfilePicture(user?.avatar_url ?? null, token);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [picError, setPicError] = useState<string | null>(null);
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [nameMsg, setNameMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [nameBusy, setNameBusy] = useState(false);
 
@@ -29,24 +83,29 @@ function ProfileContent() {
   const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
-    if (user) setName(user.name);
+    if (user) {
+      const parts = user.name.trim().split(/\s+/);
+      setFirstName(parts[0] ?? "");
+      setLastName(parts.slice(1).join(" "));
+    }
   }, [user]);
 
   async function handleNameSave(e: FormEvent) {
     e.preventDefault();
-    if (!token || !name.trim()) return;
+    if (!token || !firstName.trim()) return;
+    const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
     setNameBusy(true);
     setNameMsg(null);
     try {
       await apiFetch<AuthUser>("/api/auth/me", {
         method: "PATCH",
         token,
-        body: { name: name.trim() },
+        body: { name: fullName },
       });
-      setNameMsg({ text: "Name updated.", ok: true });
+      setNameMsg({ text: "Profile updated successfully.", ok: true });
     } catch (err) {
       setNameMsg({
-        text: err instanceof ApiError ? err.message : "Failed to update name.",
+        text: err instanceof ApiError ? err.message : "Failed to update profile.",
         ok: false,
       });
     } finally {
@@ -74,7 +133,7 @@ function ProfileContent() {
           new_password: newPassword,
         },
       });
-      setPwMsg({ text: "Password changed.", ok: true });
+      setPwMsg({ text: "Password updated successfully.", ok: true });
       setCurPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -90,135 +149,271 @@ function ProfileContent() {
 
   if (!user) return null;
 
+  const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ") || user.name;
+
   return (
-    <>
-      {/* Profile header */}
-      <section className="panel" style={{ display: "flex", alignItems: "center", gap: 20 }}>
-        <div className="avatar" style={{ width: 64, height: 64, fontSize: "1.4rem" }}>
-          {initials(user.name)}
-        </div>
-        <div>
-          <div style={{ fontSize: "1.2rem", fontWeight: 700 }}>{user.name}</div>
-          <div className="muted">{user.email}</div>
-          <span className="pill sm" style={{ marginTop: 4 }}>{user.role}</span>
-        </div>
-      </section>
-
-      {/* Edit name */}
-      <section className="panel">
-        <div className="panel-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <UserIcon size={18} />
-            <h2 style={{ margin: 0 }}>Profile Information</h2>
+    <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "280px 1fr",
+          minHeight: 520,
+        }}
+      >
+        {/* Left: avatar column */}
+        <div
+          style={{
+            borderRight: "1px solid var(--border)",
+            padding: "36px 28px",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          {/* Avatar */}
+          <div style={{ position: "relative", marginBottom: 8 }}>
+            {picture ? (
+              <img
+                src={picture}
+                alt={fullName}
+                style={{
+                  width: 100,
+                  height: 100,
+                  borderRadius: "50%",
+                  objectFit: "cover",
+                  border: "3px solid var(--border)",
+                }}
+              />
+            ) : (
+              <div
+                className="avatar"
+                style={{
+                  width: 100,
+                  height: 100,
+                  fontSize: "2rem",
+                  borderRadius: "50%",
+                }}
+              >
+                {initials(fullName)}
+              </div>
+            )}
+            <span
+              style={{
+                position: "absolute",
+                bottom: 4,
+                right: 4,
+                width: 14,
+                height: 14,
+                borderRadius: "50%",
+                background: "var(--ok)",
+                border: "3px solid var(--panel)",
+              }}
+            />
           </div>
-        </div>
-        <form onSubmit={handleNameSave} className="form" style={{ maxWidth: 480 }}>
-          <label className="field">
-            <span>Email</span>
-            <input type="email" value={user.email} disabled />
-          </label>
-          <label className="field">
-            <span>Name</span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              minLength={1}
-              maxLength={200}
-            />
-          </label>
-          <label className="field">
-            <span>Role</span>
-            <input type="text" value={user.role} disabled />
-          </label>
-          {nameMsg && (
-            <div style={{ color: nameMsg.ok ? "var(--ok)" : "var(--danger)", fontSize: "0.85rem" }}>
-              {nameMsg.text}
-            </div>
-          )}
-          <button className="btn primary" type="submit" disabled={nameBusy || !name.trim()}>
-            {nameBusy ? "Saving…" : "Save changes"}
-          </button>
-        </form>
-      </section>
 
-      {/* Change password */}
-      <section className="panel">
-        <div className="panel-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <LockIcon size={18} />
-            <h2 style={{ margin: 0 }}>Change Password</h2>
+          <div style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--text)", textAlign: "center" }}>
+            {fullName}
           </div>
-        </div>
-        <form onSubmit={handlePasswordChange} className="form" style={{ maxWidth: 480 }}>
-          <label className="field">
-            <span>Current password</span>
-            <input
-              type="password"
-              value={curPassword}
-              onChange={(e) => setCurPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-            />
-          </label>
-          <label className="field">
-            <span>New password</span>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-            />
-            <span className="hint">At least 8 characters.</span>
-          </label>
-          <label className="field">
-            <span>Confirm new password</span>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-            />
-          </label>
-          {pwMsg && (
-            <div style={{ color: pwMsg.ok ? "var(--ok)" : "var(--danger)", fontSize: "0.85rem" }}>
-              {pwMsg.text}
-            </div>
-          )}
+          <div style={{ fontSize: "0.84rem", color: "var(--muted)", textAlign: "center" }}>
+            {user.role}
+          </div>
+
+          {/* Role pills */}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", marginTop: 6 }}>
+            <span className="pill ok" style={{ fontSize: "0.68rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              {user.role}
+            </span>
+          </div>
+
+          {/* Photo upload */}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            style={{ display: "none" }}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              setPicError(null);
+              try {
+                await upload(file);
+                await refreshUser();
+              } catch (err) {
+                setPicError(err instanceof Error ? err.message : "Upload failed.");
+              }
+              e.target.value = "";
+            }}
+          />
           <button
             className="btn primary"
-            type="submit"
-            disabled={pwBusy || !curPassword || !newPassword || !confirmPassword}
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            style={{ width: "100%", marginTop: 14, fontSize: "0.84rem" }}
           >
-            {pwBusy ? "Changing…" : "Change password"}
+            {uploading ? "Uploading…" : "Upload New Photo"}
           </button>
-        </form>
-      </section>
+          {picture && (
+            <button
+              className="btn"
+              onClick={async () => { await remove(); await refreshUser(); }}
+              disabled={uploading}
+              style={{ width: "100%", fontSize: "0.84rem" }}
+            >
+              Remove Photo
+            </button>
+          )}
+          <div style={{ fontSize: "0.72rem", color: "var(--muted)", textAlign: "center", marginTop: 4 }}>
+            PNG, JPG, or WEBP up to 4 MB.
+            {"\n"}Recommended 256×256px.
+          </div>
+          {picError && (
+            <div style={{ color: "var(--danger)", fontSize: "0.78rem", textAlign: "center", marginTop: 4 }}>
+              {picError}
+            </div>
+          )}
 
-      {/* Account info */}
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Account Details</h2>
+          {/* Account details */}
+          <div style={{ marginTop: "auto", width: "100%", paddingTop: 20, borderTop: "1px solid var(--border)" }}>
+            <div style={{ fontSize: "0.76rem", color: "var(--muted)", marginBottom: 6 }}>
+              Account Details
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: "0.78rem" }}>
+              <span style={{ color: "var(--muted)" }}>User ID</span>
+              <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-2)" }}>{user.id.slice(0, 8)}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: "0.78rem" }}>
+              <span style={{ color: "var(--muted)" }}>Workspace</span>
+              <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-2)" }}>{user.workspace_id.slice(0, 8)}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: "0.78rem" }}>
+              <span style={{ color: "var(--muted)" }}>Member since</span>
+              <span style={{ color: "var(--text-2)" }}>{new Date(user.created_at).toLocaleDateString()}</span>
+            </div>
+          </div>
         </div>
-        <div className="row">
-          <span className="muted">User ID</span>
-          <span className="mono" style={{ fontSize: "0.82rem" }}>{user.id}</span>
+
+        {/* Right: forms column */}
+        <div style={{ padding: "32px 32px" }}>
+          {/* Personal Information */}
+          <div style={{ marginBottom: 36 }}>
+            <h2 style={{ margin: "0 0 4px", fontSize: "1.1rem" }}>Personal Information</h2>
+            <p style={{ color: "var(--muted)", fontSize: "0.84rem", margin: "0 0 20px" }}>
+              Update your display name and incident responder details
+            </p>
+
+            <form onSubmit={handleNameSave}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <label className="field">
+                  <span>First name</span>
+                  <input
+                    type="text"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    required
+                    placeholder="First name"
+                  />
+                </label>
+                <label className="field">
+                  <span>Last name</span>
+                  <input
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Last name"
+                  />
+                </label>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <label className="field">
+                  <span>Role / Title</span>
+                  <input type="text" value={user.role} disabled />
+                </label>
+                <label className="field">
+                  <span>Work email</span>
+                  <input type="email" value={user.email} disabled />
+                </label>
+              </div>
+
+              {nameMsg && (
+                <div style={{ color: nameMsg.ok ? "var(--ok)" : "var(--danger)", fontSize: "0.84rem", marginBottom: 10 }}>
+                  {nameMsg.text}
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button className="btn primary" type="submit" disabled={nameBusy || !firstName.trim()}>
+                  {nameBusy ? "Saving…" : "Save Profile Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Password & Security */}
+          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 28 }}>
+            <h2 style={{ margin: "0 0 4px", fontSize: "1.1rem" }}>Password & Security</h2>
+            <p style={{ color: "var(--muted)", fontSize: "0.84rem", margin: "0 0 20px" }}>
+              Update your account password to keep workspace access secure
+            </p>
+
+            <form onSubmit={handlePasswordChange}>
+              <div style={{ marginBottom: 14 }}>
+                <label className="field">
+                  <span>Current password</span>
+                  <PasswordInput
+                    value={curPassword}
+                    onChange={setCurPassword}
+                    placeholder="Enter current password"
+                    autoComplete="current-password"
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 8 }}>
+                <label className="field">
+                  <span>New password</span>
+                  <PasswordInput
+                    value={newPassword}
+                    onChange={setNewPassword}
+                    placeholder="Enter new password"
+                    autoComplete="new-password"
+                  />
+                </label>
+                <label className="field">
+                  <span>Confirm new password</span>
+                  <PasswordInput
+                    value={confirmPassword}
+                    onChange={setConfirmPassword}
+                    placeholder="Re-enter new password"
+                    autoComplete="new-password"
+                  />
+                </label>
+              </div>
+
+              <p style={{ color: "var(--muted)", fontSize: "0.78rem", margin: "0 0 14px" }}>
+                Use at least 8 characters with a mix of uppercase letters, numbers, and symbols.
+              </p>
+
+              {pwMsg && (
+                <div style={{ color: pwMsg.ok ? "var(--ok)" : "var(--danger)", fontSize: "0.84rem", marginBottom: 10 }}>
+                  {pwMsg.text}
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button
+                  className="btn primary"
+                  type="submit"
+                  disabled={pwBusy || !curPassword || !newPassword || !confirmPassword}
+                >
+                  {pwBusy ? "Updating…" : "Update Password"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
-        <div className="row">
-          <span className="muted">Workspace ID</span>
-          <span className="mono" style={{ fontSize: "0.82rem" }}>{user.workspace_id}</span>
-        </div>
-        <div className="row">
-          <span className="muted">Member since</span>
-          <span>{new Date(user.created_at).toLocaleDateString()}</span>
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 

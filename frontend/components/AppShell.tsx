@@ -8,7 +8,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactElement, useEffect, useState } from "react";
 
-import { Incident, SystemStatus, apiFetch } from "../lib/api";
+import { API_BASE, Incident, SystemStatus, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   AlertIcon,
@@ -241,7 +241,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="ping" />
             </Link>
             <Link href="/profile" className="user-chip" style={{ textDecoration: "none", color: "inherit" }}>
-              <span className="avatar">{initials(user.name)}</span>
+              {user.avatar_url ? (
+                <img
+                  src={user.avatar_url.startsWith("http") ? user.avatar_url : `${API_BASE}${user.avatar_url}`}
+                  alt={user.name}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    flexShrink: 0,
+                  }}
+                />
+              ) : (
+                <span className="avatar">{initials(user.name)}</span>
+              )}
               <div>
                 <div className="user-name">{user.name}</div>
                 <div className="user-role">{user.role}</div>

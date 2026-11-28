@@ -106,6 +106,11 @@ class Settings(BaseSettings):
     anomaly_baseline_window_hours: int = Field(default=168)  # 7 days
     anomaly_min_baseline_points: int = Field(default=24)
 
+    # --- Cloudinary (optional) — set all three to use cloud avatar storage ---
+    cloudinary_cloud_name: str = Field(default="")
+    cloudinary_api_key: str = Field(default="")
+    cloudinary_api_secret: str = Field(default="")
+
     # --- Notifications (optional, Phase 8) ----------------------------------
     slack_bot_token: str = Field(default="")
     slack_signing_secret: str = Field(default="")
@@ -156,6 +161,10 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host)
+
+    @property
+    def cloudinary_configured(self) -> bool:
+        return bool(self.cloudinary_cloud_name and self.cloudinary_api_key and self.cloudinary_api_secret)
 
     @property
     def risk_weights(self) -> dict[str, int]:

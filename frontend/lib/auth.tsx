@@ -32,6 +32,7 @@ type AuthState = {
     workspaceName: string,
   ) => Promise<void>;
   signOut: () => void;
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -116,9 +117,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    if (!token) return;
+    try {
+      const u = await apiFetch<AuthUser>("/api/auth/me", { token });
+      setUser(u);
+    } catch {}
+  }, [token]);
+
   const value = useMemo(
-    () => ({ token, user, loading, signIn, signUp, signOut }),
-    [token, user, loading, signIn, signUp, signOut],
+    () => ({ token, user, loading, signIn, signUp, signOut, refreshUser }),
+    [token, user, loading, signIn, signUp, signOut, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

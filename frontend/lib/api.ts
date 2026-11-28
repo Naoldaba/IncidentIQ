@@ -84,6 +84,7 @@ export type AuthUser = {
   email: string;
   name: string;
   role: string;
+  avatar_url: string | null;
   created_at: string;
 };
 

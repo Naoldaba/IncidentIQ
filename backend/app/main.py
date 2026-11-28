@@ -13,9 +13,11 @@ independently startable (SRS §7.4) — this module does not import or start the
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.api import actions as actions_router
@@ -98,6 +100,10 @@ app.include_router(alerts_router.router)
 app.include_router(feedback_router.router)
 app.include_router(anomaly_router.router)
 app.include_router(analytics_router.router)
+
+_uploads_dir = Path(__file__).resolve().parents[1] / "uploads"
+_uploads_dir.mkdir(exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(_uploads_dir)), name="uploads")
 
 
 @app.get("/", tags=["meta"])

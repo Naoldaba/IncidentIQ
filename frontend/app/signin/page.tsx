@@ -1,16 +1,33 @@
 "use client";
 
-// Sign in / register screen. Toggles between signing into an existing account
-// and registering a new workspace. On success the user is redirected to the
-// dashboard.
+// Sign in / register screen. Split layout: branding panel on the left,
+// auth form on the right. On success the user is redirected to the dashboard.
 
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
+import { SearchIcon } from "../../components/icons";
 
 type Mode = "signin" | "register";
+
+function PipelineIcon({ d }: { d: string }) {
+  return (
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
 
 export default function SignInPage() {
   const { user, loading, signIn, signUp } = useAuth();
@@ -23,8 +40,8 @@ export default function SignInPage() {
   const [workspaceName, setWorkspaceName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  // Already signed in → leave the auth screen.
   useEffect(() => {
     if (!loading && user) router.replace("/");
   }, [loading, user, router]);
@@ -49,104 +66,180 @@ export default function SignInPage() {
 
   return (
     <main className="auth-shell">
-      <div className="auth-card">
-        <div className="brand">
-          <h1>IncidentIQ</h1>
+      {/* Left branding panel */}
+      <div className="auth-left">
+        <div className="auth-brand">
+          <span className="logo-badge">
+            <SearchIcon size={18} />
+          </span>
+          <div>
+            <div className="auth-brand-name">IncidentIQ</div>
+            <div className="auth-brand-sub">Ops Intelligence</div>
+          </div>
         </div>
-        <p className="sub">
-          {mode === "signin"
-            ? "Sign in to your workspace."
-            : "Create a workspace to get started."}
-        </p>
 
-        <form onSubmit={onSubmit} className="form">
-          {mode === "register" && (
-            <>
-              <label className="field">
-                <span>Your name</span>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  autoComplete="name"
-                />
-              </label>
-              <label className="field">
-                <span>Workspace name</span>
-                <input
-                  value={workspaceName}
-                  onChange={(e) => setWorkspaceName(e.target.value)}
-                  required
-                  placeholder="Acme SRE"
-                />
-              </label>
-            </>
-          )}
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-            />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={mode === "register" ? 8 : undefined}
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-            />
+        <div className="auth-hero">
+          <h2>
+            Autonomous Incident
+            <br />
+            Intelligence Platform
+          </h2>
+          <p>
+            A multi-agent platform for incident correlation, evidence-based
+            investigation, change impact analysis, and coordinated response.
+          </p>
+
+          <div className="auth-pipeline">
+            <div className="auth-pipeline-head">
+              <span className="auth-pipeline-label">Agent Pipeline</span>
+              <span className="pill ok" style={{ fontSize: "0.68rem" }}>Active</span>
+            </div>
+            <div className="auth-pipeline-steps">
+              <div className="auth-pipeline-step">
+                <PipelineIcon d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                <span>Correlate</span>
+              </div>
+              <div className="auth-pipeline-step">
+                <PipelineIcon d="M12 8v4l3 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z" />
+                <span>Investigate</span>
+              </div>
+              <div className="auth-pipeline-step">
+                <PipelineIcon d="M9 12l2 2 4-4M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z" />
+                <span>Resolve</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="auth-version">v2.0 · Enterprise</div>
+      </div>
+
+      {/* Right auth form */}
+      <div className="auth-right">
+        <div className="auth-card">
+          <h1>
+            {mode === "signin"
+              ? "Sign in to IncidentIQ"
+              : "Create your workspace"}
+          </h1>
+          <div className="tag">
+            {mode === "signin"
+              ? "Access your organization's incident command workspace"
+              : "Set up a new workspace for your team"}
+          </div>
+
+          <form onSubmit={onSubmit} className="form" style={{ marginTop: 0 }}>
             {mode === "register" && (
-              <span className="hint">At least 8 characters.</span>
+              <>
+                <label className="field">
+                  <span>Your name</span>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    autoComplete="name"
+                    placeholder="Elena Rostova"
+                  />
+                </label>
+                <label className="field">
+                  <span>Workspace name</span>
+                  <input
+                    value={workspaceName}
+                    onChange={(e) => setWorkspaceName(e.target.value)}
+                    required
+                    placeholder="Acme SRE"
+                  />
+                </label>
+              </>
             )}
-          </label>
+            <label className="field">
+              <span>Work email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                placeholder="you@company.com"
+              />
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <div style={{ position: "relative" }}>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={mode === "register" ? 8 : undefined}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  placeholder="Enter your password"
+                  style={{ width: "100%", paddingRight: 40 }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  style={{
+                    position: "absolute",
+                    right: 8,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "none",
+                    border: "none",
+                    color: "var(--muted)",
+                    cursor: "pointer",
+                    padding: 4,
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              {mode === "register" && (
+                <span className="hint">At least 8 characters.</span>
+              )}
+            </label>
 
-          {error && <div className="alert">{error}</div>}
+            {error && <div className="alert">{error}</div>}
 
-          <button className="btn primary" type="submit" disabled={submitting}>
-            {submitting
-              ? "Please wait…"
-              : mode === "signin"
-                ? "Sign in"
-                : "Create workspace"}
-          </button>
-        </form>
+            <button
+              className="btn primary"
+              type="submit"
+              disabled={submitting}
+              style={{
+                width: "100%",
+                padding: "12px 16px",
+                fontSize: "0.95rem",
+                borderRadius: 8,
+                marginTop: 4,
+              }}
+            >
+              {submitting
+                ? "Please wait…"
+                : mode === "signin"
+                  ? "Sign In to Workspace"
+                  : "Create Workspace"}
+            </button>
 
-        <p className="muted switch">
-          {mode === "signin" ? (
-            <>
-              No account?{" "}
-              <button
-                className="linkbtn"
-                onClick={() => {
-                  setMode("register");
-                  setError(null);
-                }}
-              >
-                Register a workspace
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{" "}
-              <button
-                className="linkbtn"
-                onClick={() => {
-                  setMode("signin");
-                  setError(null);
-                }}
-              >
-                Sign in
-              </button>
-            </>
-          )}
-        </p>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setMode(mode === "signin" ? "register" : "signin");
+                setError(null);
+              }}
+              style={{
+                width: "100%",
+                padding: "12px 16px",
+                fontSize: "0.95rem",
+                borderRadius: 8,
+              }}
+            >
+              {mode === "signin" ? "Create an Account" : "Sign in instead"}
+            </button>
+          </form>
+        </div>
       </div>
     </main>
   );

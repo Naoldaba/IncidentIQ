@@ -50,6 +50,9 @@ Thumbs.db
 pgdata/
 *.local
 
+# User uploads (served locally; production uses Cloudinary)
+uploads/
+
 # Logs
 *.log
 
