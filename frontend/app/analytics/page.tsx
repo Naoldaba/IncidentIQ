@@ -1,8 +1,7 @@
 "use client";
 
-// Reliability analytics screen (SRS §10, FR-31). Summarizes incident counts,
-// severity distribution, recurrence, service distribution, event-rate anomalies,
-// and historical resolution patterns.
+// Reliability analytics screen. Summarizes incident counts, severity
+// distribution, recurrence, service distribution, and resolution patterns.
 
 import { useEffect, useState } from "react";
 
@@ -100,7 +99,7 @@ function AnalyticsContent() {
               {data.active_anomaly_count}
             </span>
           </div>
-          <div className="kpi-caption">Pending triage (FR-30)</div>
+          <div className="kpi-caption">Pending triage</div>
         </div>
         <div className="kpi">
           <div className="kpi-head">

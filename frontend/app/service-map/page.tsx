@@ -1,15 +1,9 @@
 "use client";
 
-// Service map (SRS §10, FR-17). Renders registered services and their directed
-// dependency relationships as a graph. Selecting a service traverses the
-// dependency model (GET /api/dependencies/service/{id}) and highlights what it
-// relies on (candidate upstream causes) and what relies on it (blast radius).
-//
-// Direction: an arrow source → target means "source depends on target".
-//
-// Incident-involvement highlighting (SRS §10) is wired in Phase 4 once incidents
-// reference services: the same selection mechanism will be driven by a selected
-// incident's service instead of a click.
+// Service map. Renders registered services and their directed dependency
+// relationships as a graph. Selecting a service traverses the dependency model
+// and highlights what it relies on (upstream causes) and what relies on it
+// (blast radius). An arrow source → target means "source depends on target".
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -64,7 +58,7 @@ function ServiceMapContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hood, setHood] = useState<ServiceNeighborhood | null>(null);
 
-  // Phase 9: incident-involvement + anomaly highlighting per service node.
+  // Incident-involvement + anomaly highlighting per service node.
   const [incidentServices, setIncidentServices] = useState<Map<string, number>>(new Map());
   const [anomalyServices, setAnomalyServices] = useState<Set<string>>(new Set());
 
@@ -99,7 +93,7 @@ function ServiceMapContent() {
     reload();
   }, [reload]);
 
-  // Traverse the selected service's neighbourhood (FR-17).
+  // Traverse the selected service's neighbourhood.
   useEffect(() => {
     if (!token || !selectedId) {
       setHood(null);
@@ -164,7 +158,7 @@ function ServiceMapContent() {
     <>
       <div className="page-head">
         <p className="sub">
-          Registered services and their dependency relationships (FR-17). Select a
+          Registered services and their dependency relationships. Select a
           service to trace what it relies on and what relies on it.
         </p>
         {selectedId && (

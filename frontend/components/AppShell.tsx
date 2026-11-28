@@ -1,22 +1,20 @@
 "use client";
 
-// Authenticated layout (SRS §10). A dark navigation rail on the left, a sticky
-// top bar (breadcrumb + page title + range/notification/user controls), and the
-// page content column. Canonical look: docs/incidentIq-dashboard.png. A
-// client-side auth guard redirects to /signin when there is no session.
+// Authenticated layout. A dark navigation rail on the left, a sticky top bar
+// (breadcrumb + page title + notification/user controls), and the page content
+// column. A client-side auth guard redirects to /signin when there is no session.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactElement, useEffect, useState } from "react";
 
-import { Incident, apiFetch } from "../lib/api";
+import { Incident, SystemStatus, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   AlertIcon,
   AnalyticsIcon,
   AnomalyIcon,
   BellIcon,
-  ClockIcon,
   FeedbackIcon,
   IncidentsIcon,
   InvestigationsIcon,
@@ -87,6 +85,8 @@ function routeMeta(pathname: string): { section: string; title: string } {
     return { section: "Alerts", title: "Alert Signals" };
   if (pathname.startsWith("/feedback"))
     return { section: "Feedback", title: "Feedback & Resolution" };
+  if (pathname.startsWith("/profile"))
+    return { section: "Profile", title: "Profile Settings" };
   return { section: "Overview", title: "Operations Overview" };
 }
 
@@ -108,10 +108,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Live badge counts for the rail (open incidents + active investigations).
   const [counts, setCounts] = useState<{ open: number; investigating: number } | null>(
     null,
   );
+  const [sysStatus, setSysStatus] = useState<SystemStatus | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/signin");
@@ -130,6 +130,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setCounts({ open, investigating });
       })
       .catch(() => setCounts(null));
+    apiFetch<SystemStatus>("/api/status", { token })
+      .then(setSysStatus)
+      .catch(() => {});
   }, [token]);
 
   if (loading) {
@@ -146,12 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const meta = routeMeta(pathname);
 
   function badgeFor(entry: NavEntry): { value: number; alert: boolean } | null {
-    if (!entry.badgeKey) return null;
-    if (!counts) {
-      // Representative defaults until the API responds (keeps the rail populated).
-      const fallback = entry.badgeKey === "open" ? 14 : 3;
-      return { value: fallback, alert: entry.badgeKey === "open" };
-    }
+    if (!entry.badgeKey || !counts) return null;
     const value = counts[entry.badgeKey];
     if (value === 0) return null;
     return { value, alert: entry.badgeKey === "open" };
@@ -200,18 +198,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="nav-section-label">Intelligence</div>
             {renderNav(INTELLIGENCE)}
           </div>
-          <div className="nav-section">
-            <button className="nav-item" onClick={signOut}>
-              <span className="nav-label">Sign out</span>
-            </button>
-          </div>
         </nav>
 
         <div className="sidebar-footer">
-          <div className="cluster-name">Production Cluster</div>
+          <button className="nav-item" onClick={signOut} style={{ width: "100%", marginBottom: 12 }}>
+            <span className="nav-label">Sign out</span>
+          </button>
+          <div className="cluster-name">
+            {sysStatus ? sysStatus.env : "—"}
+          </div>
           <div className="cluster-meta">
-            <span className="dot live" />
-            <span>us-east-1 · 4 agents online</span>
+            <span
+              className={
+                sysStatus?.database === "ok" ? "dot live" : "dot"
+              }
+              style={
+                sysStatus && sysStatus.database !== "ok"
+                  ? { background: "var(--danger)" }
+                  : undefined
+              }
+            />
+            <span>
+              {sysStatus
+                ? `API ${sysStatus.api} · DB ${sysStatus.database} · v${sysStatus.version}`
+                : "Connecting…"}
+            </span>
           </div>
         </div>
       </aside>
@@ -225,21 +236,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <h1>{meta.title}</h1>
           </div>
           <div className="topbar-actions">
-            <button className="range-pill" type="button">
-              <ClockIcon size={14} />
-              Last 24 hours
-            </button>
-            <button className="icon-btn" type="button" aria-label="Notifications">
+            <Link href="/notifications" className="icon-btn" aria-label="Notifications">
               <BellIcon size={18} />
               <span className="ping" />
-            </button>
-            <div className="user-chip">
+            </Link>
+            <Link href="/profile" className="user-chip" style={{ textDecoration: "none", color: "inherit" }}>
               <span className="avatar">{initials(user.name)}</span>
               <div>
                 <div className="user-name">{user.name}</div>
                 <div className="user-role">{user.role}</div>
               </div>
-            </div>
+            </Link>
           </div>
         </header>
 

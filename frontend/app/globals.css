@@ -4,13 +4,13 @@
  * The canonical look is the Operations Overview mockup in
  * docs/incidentIq-dashboard.png: a light, data-dense content area beside a dark
  * navy navigation rail. All frontend screens share these tokens and primitives
- * so the product reads as one system (SRS §10, NFR-05/NFR-10). When adding new
+ * so the product reads as one system. When adding new
  * UI, reuse these tokens and classes rather than introducing new colours.
  * ========================================================================== */
 
 :root {
   /* Content surfaces (light) */
-  --bg: #eef1f6;          /* app background behind cards */
+  --bg: #dfe3ec;          /* app background behind cards */
   --panel: #ffffff;       /* card / panel surface */
   --panel-2: #f7f8fb;     /* inset surface (code chips, nested rows) */
   --border: #e4e7ee;      /* hairline border */
@@ -246,7 +246,7 @@ a {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 28px;
+  padding: 14px 20px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   position: sticky;
@@ -354,19 +354,15 @@ a {
 /* The page content container (replaces the old centred .shell). */
 .content {
   flex: 1 1 auto;
-  padding: 24px 28px 56px;
-  max-width: 1240px;
+  padding: 16px 20px 40px;
   width: 100%;
-  margin: 0 auto;
 }
 
 /* Legacy alias kept so non-dashboard screens render inside the same column. */
 .shell {
   flex: 1 1 auto;
-  padding: 24px 28px 56px;
-  max-width: 1240px;
+  padding: 16px 20px 40px;
   width: 100%;
-  margin: 0 auto;
 }
 
 /* ------------------------------------------------------------------ *
@@ -401,8 +397,8 @@ a {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 18px 20px;
-  margin-top: 20px;
+  padding: 16px 18px;
+  margin-top: 12px;
   box-shadow: var(--shadow);
 }
 
@@ -471,14 +467,14 @@ a {
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  gap: 12px;
   margin-top: 4px;
 }
 
 .dash-grid {
   display: grid;
-  gap: 16px;
-  margin-top: 16px;
+  gap: 12px;
+  margin-top: 12px;
 }
 
 .dash-grid.c-2-1 {
@@ -811,7 +807,7 @@ a {
   background: var(--danger-weak);
 }
 
-/* Incident lifecycle status pills (FR-08). */
+/* Incident lifecycle status pills. */
 .pill.status-new,
 .pill.status-triaging {
   color: var(--accent);
@@ -832,7 +828,7 @@ a {
   background: var(--panel-2);
 }
 
-/* Investigation lifecycle pills (§6.5). */
+/* Investigation lifecycle pills. */
 .pill.inv-queued,
 .pill.inv-planning {
   color: var(--accent);
@@ -1053,7 +1049,7 @@ a {
 }
 
 /* ------------------------------------------------------------------ *
- * Information-kind tags (§10): facts vs hypotheses vs recommendations
+ * Information-kind tags: facts vs hypotheses vs recommendations
  * ------------------------------------------------------------------ */
 
 .kind {
@@ -1257,7 +1253,7 @@ a {
 }
 
 /* ------------------------------------------------------------------ *
- * Budget meters (FR-13 explainability)
+ * Budget meters
  * ------------------------------------------------------------------ */
 
 .meter {
@@ -1291,7 +1287,7 @@ a {
 }
 
 /* ------------------------------------------------------------------ *
- * Service map (SRS §10, FR-17)
+ * Service map
  * ------------------------------------------------------------------ */
 
 .svc-map {
@@ -1395,7 +1391,7 @@ a {
 }
 
 /* ------------------------------------------------------------------ *
- * Risk / priority (Phase 5, §4.7, NFR-15)
+ * Risk / priority
  * ------------------------------------------------------------------ */
 
 /* Priority pills reuse the severity colour scale: P1=critical, P4=low. */
@@ -1529,8 +1525,8 @@ a {
   .topbar,
   .content,
   .shell {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: 12px;
+    padding-right: 12px;
   }
   .user-chip .user-name,
   .user-chip .user-role {

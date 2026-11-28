@@ -1,8 +1,7 @@
 "use client";
 
-// Service settings screen (SRS §10, FR-02, FR-17). Register and manage monitored
-// services (with optional repository mapping) and record manual dependency
-// relationships between them. All calls are workspace-scoped and authenticated.
+// Service settings screen. Register and manage monitored services (with optional
+// repository mapping) and record manual dependency relationships between them.
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -63,7 +62,7 @@ function ServicesContent() {
   return (
     <>
       <p className="sub">
-        Register monitored services and map their dependencies (FR-02, FR-17).
+        Register monitored services and map their dependencies.
       </p>
 
       {loadError && <div className="alert">{loadError}</div>}
@@ -342,7 +341,7 @@ function DependencyEditor({
       <h2>Service dependencies</h2>
       <p className="muted">
         Record which service depends on which (directed: source → target). Used
-        for correlation and risk in later phases. Manual entry only (SRS §13).
+        for correlation and risk assessment.
       </p>
 
       {services.length < 2 ? (

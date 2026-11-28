@@ -4,7 +4,7 @@ import { AuthProvider } from "../lib/auth";
 
 export const metadata: Metadata = {
   title: "IncidentIQ",
-  description: "Autonomous incident intelligence platform (SRS v2.0)",
+  description: "Autonomous incident intelligence platform",
 };
 
 export default function RootLayout({

@@ -10,14 +10,21 @@ they do not reveal whether an email exists (avoids user enumeration).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.config import get_settings
 from app.logging_config import get_logger
 from app.models.workspace import ROLE_OWNER, User, Workspace
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.schemas.auth import (
+    LoginRequest,
+    PasswordChangeRequest,
+    ProfileUpdateRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
 from app.security.passwords import hash_password, verify_password
 from app.security.tokens import create_access_token
 
@@ -84,3 +91,29 @@ def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
 @router.get("/me", response_model=UserResponse)
 def me(current_user: CurrentUser) -> User:
     return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_profile(
+    payload: ProfileUpdateRequest, current_user: CurrentUser, db: DbSession
+) -> User:
+    current_user.name = payload.name.strip()
+    db.commit()
+    db.refresh(current_user)
+    logger.info("User %s updated profile.", current_user.id)
+    return current_user
+
+
+@router.put("/password", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def change_password(
+    payload: PasswordChangeRequest, current_user: CurrentUser, db: DbSession
+) -> Response:
+    if not verify_password(payload.current_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    logger.info("User %s changed password.", current_user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,9 +1,7 @@
-// Shared Phase 4 investigation-finding panels (SRS §10, FR-16/20/23/24).
-//
-// Used by both the Investigation Trace and the Incident Detail screens so related
-// incidents, ranked hypotheses, and change analysis read as one system. The UI
-// visually distinguishes observed FACTS from AI HYPOTHESES and keeps the "not
-// proof" framing the SRS requires for correlation and change impact (§13.3, §6.6).
+// Shared investigation-finding panels. Used by both the Investigation Trace and
+// the Incident Detail screens so related incidents, ranked hypotheses, and change
+// analysis read as one system. The UI distinguishes observed facts from AI
+// hypotheses and keeps the "not proof" framing for correlation and change impact.
 
 import Link from "next/link";
 
@@ -44,7 +42,7 @@ function EvidenceBullets({
   );
 }
 
-// Ranked competing root-cause hypotheses (FR-23/24) — candidates, never confirmed.
+// Ranked competing root-cause hypotheses — candidates, never confirmed.
 export function Hypotheses({ items }: { items: Hypothesis[] }) {
   if (!items || items.length === 0) return null;
   return (
@@ -56,7 +54,7 @@ export function Hypotheses({ items }: { items: Hypothesis[] }) {
       <p className="muted sm">
         Ranked competing explanations with supporting and contradicting evidence and
         open questions. Candidates, not confirmed causes — confidence is indicative
-        only (§6.6).
+        only.
       </p>
       {items.map((h) => (
         <article key={h.id} className="task-card">
@@ -83,7 +81,7 @@ export function Hypotheses({ items }: { items: Hypothesis[] }) {
   );
 }
 
-// Related/duplicate/cascading incidents found by correlation (FR-16).
+// Related/duplicate/cascading incidents found by correlation.
 export function RelatedIncidents({ items }: { items: RelatedIncident[] }) {
   if (!items || items.length === 0) return null;
   return (
@@ -115,7 +113,7 @@ export function RelatedIncidents({ items }: { items: RelatedIncident[] }) {
   );
 }
 
-// Similar historical incidents from the knowledge base (FR-21, AC-10).
+// Similar historical incidents from the knowledge base.
 export function HistoricalMatches({ items }: { items: HistoricalMatch[] }) {
   if (!items || items.length === 0) return null;
   return (
@@ -170,7 +168,7 @@ export function HistoricalMatches({ items }: { items: HistoricalMatch[] }) {
   );
 }
 
-// Code changes linked to the incident (FR-19/20) — a signal, explicitly not proof.
+// Code changes linked to the incident — a signal, explicitly not proof.
 export function ChangeAnalysis({ items }: { items: ChangeReference[] }) {
   if (!items || items.length === 0) return null;
   return (

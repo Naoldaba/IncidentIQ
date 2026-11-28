@@ -1,9 +1,8 @@
 "use client";
 
-// Incident list screen (SRS §10, FR-37). Lists grouped incidents with
-// search/filter by service, environment, status, severity, and free text, plus
-// a manual event-entry form (§4.3) so incidents can be created without a live
-// Sentry integration (AC-2). Clicking a row opens the incident detail.
+// Incident list screen. Lists grouped incidents with search/filter by service,
+// environment, status, severity, and free text, plus a manual event-entry form
+// so incidents can be created without a live Sentry integration.
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -103,8 +102,8 @@ function IncidentsContent() {
   return (
     <>
       <p className="sub">
-        Grouped from Sentry webhooks and manual entry (FR-07). Filter by service,
-        environment, status, severity, or text (FR-37).
+        Grouped from Sentry webhooks and manual entry. Filter by service,
+        environment, status, severity, or text.
       </p>
 
       <ManualEventForm token={token} services={services} onCreated={reload} />
@@ -252,8 +251,8 @@ function ManualEventForm({
         </button>
       </div>
       <p className="muted">
-        Manual entry uses the same intake pipeline as Sentry webhooks (§4.3), so
-        the system is demonstrable without a live provider.
+        Manual entry uses the same intake pipeline as Sentry webhooks, so the
+        system is demonstrable without a live provider.
       </p>
 
       {open && (

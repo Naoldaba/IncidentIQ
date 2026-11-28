@@ -1,6 +1,6 @@
 "use client";
 
-// Client-side authentication context (FR-01).
+// Client-side authentication context.
 //
 // The session token is kept in localStorage so a page refresh stays signed in.
 // This is appropriate for the local prototype; the token carries only ids and an

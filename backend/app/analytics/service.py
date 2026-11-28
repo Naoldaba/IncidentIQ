@@ -14,7 +14,6 @@ from sqlalchemy import func, select, case
 from sqlalchemy.orm import Session
 
 from app.models.anomaly import Anomaly, ANOMALY_DETECTED
-from app.models.event import Event
 from app.models.incident import (
     Incident,
     SEVERITY_CRITICAL,
@@ -24,6 +23,7 @@ from app.models.incident import (
     STATUS_CLOSED,
     STATUS_RESOLVED,
 )
+from app.models.investigation import Investigation
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,8 @@ class ReliabilityOverview:
     active_anomaly_count: int = 0
     mttr_hours: float | None = None
     mttd_hours: float | None = None
+    investigated_count: int = 0
+    investigation_rate: float | None = None
 
 
 def _severity_breakdown(db: Session, workspace_id: uuid.UUID, stmt) -> SeverityBreakdown:
@@ -232,6 +234,16 @@ def compute_overview(
         )
     ) or 0
 
+    # Investigation rate: incidents with at least one investigation.
+    investigated = db.scalar(
+        select(func.count(func.distinct(Investigation.incident_id)))
+        .where(
+            Investigation.workspace_id == workspace_id,
+            Investigation.created_at >= cutoff,
+        )
+    ) or 0
+    inv_rate = round(investigated / total * 100, 1) if total > 0 else None
+
     return ReliabilityOverview(
         total_incidents=total,
         open_incidents=open_count,
@@ -241,6 +253,8 @@ def compute_overview(
         daily_trend=daily_trend,
         active_anomaly_count=anomaly_count,
         mttr_hours=mttr,
+        investigated_count=investigated,
+        investigation_rate=inv_rate,
     )
 
 

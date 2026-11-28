@@ -32,6 +32,15 @@ class TokenResponse(BaseModel):
     expires_in: int  # seconds until expiry
 
 
+class ProfileUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

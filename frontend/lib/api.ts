@@ -1,7 +1,7 @@
 // Typed API client for the IncidentIQ backend.
 //
-// The browser only ever holds a bearer session token (FR-01); no provider
-// secrets are exposed to the client (NFR-01). The API base URL is the only
+// The browser only ever holds a bearer session token; no provider secrets are
+// exposed to the client. The API base URL is the only
 // client-visible config and comes from NEXT_PUBLIC_API_BASE_URL.
 
 export const API_BASE =
@@ -119,7 +119,7 @@ export type ServiceDependency = {
   created_at: string;
 };
 
-// ---- Phase 3.5: dependency graph traversal + service map (FR-17, §10) ----
+// ---- Dependency graph traversal + service map ----
 
 export type GraphNode = {
   id: string;
@@ -164,7 +164,7 @@ export type SystemStatus = {
   providers: Record<string, boolean>;
 };
 
-// ---- Phase 2: events & incidents ----
+// ---- Events & incidents ----
 
 export const INCIDENT_STATUSES = [
   "New",
@@ -179,7 +179,7 @@ export const INCIDENT_STATUSES = [
 export const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 
 // Allowed lifecycle transitions (mirrors app/models/incident.py VALID_TRANSITIONS,
-// FR-08). Used to offer only valid next statuses in the UI.
+// Used to offer only valid next statuses in the UI.
 export const STATUS_TRANSITIONS: Record<string, string[]> = {
   New: ["Triaging", "Investigating", "Closed"],
   Triaging: ["Investigating", "Open", "Closed"],
@@ -256,11 +256,11 @@ export type IntakeResult = {
   incident_created: boolean;
 };
 
-// ---- Phase 3: investigations, agent tasks, evidence, audit ----
+// ---- Investigations, agent tasks, evidence, audit ----
 //
 // These mirror app/schemas/investigation.py. The trace surfaces agent activity
-// transparently (§10) — task summaries, status, delegation rationale, evidence —
-// and never exposes hidden chain-of-thought or sensitive prompts.
+// transparently — task summaries, status, delegation rationale, evidence — and
+// never exposes hidden chain-of-thought or sensitive prompts.
 
 export type AgentTask = {
   id: string;
@@ -302,7 +302,7 @@ export type Investigation = {
   plan: {
     strategy?: string;
     // Agents the orchestrator selected to run, and ones it skipped — each with a
-    // reason (§6.4, FR-10). "deferred" kept for backward compatibility.
+    // "deferred" kept for backward compatibility.
     selected?: { agent_type: string; reason: string }[];
     skipped?: { agent_type: string; reason: string }[];
     deferred?: { agent_type: string; reason: string }[];
@@ -319,7 +319,7 @@ export type Investigation = {
   created_at: string;
 };
 
-// ---- Phase 4: investigation findings (related incidents, changes, hypotheses) ----
+// ---- Investigation findings (related incidents, changes, hypotheses) ----
 
 export type RelatedIncident = {
   id: string;
@@ -395,7 +395,7 @@ export type InvestigationTrace = Investigation & {
   evidence: Evidence[];
 } & InvestigationFindings;
 
-// ---- Phase 6: knowledge base (FR-21/22, §9.2) ----
+// ---- Knowledge base ----
 
 export type KnowledgeRecord = {
   id: string;
@@ -427,7 +427,7 @@ export type SimilarRecord = {
   similarity: number;
 };
 
-// ---- Phase 5: risk assessment & priority (FR-39/40, §4.7, NFR-15) ----
+// ---- Risk assessment & priority ----
 
 export type RiskFactorDetail = {
   name: string;
@@ -490,7 +490,7 @@ export const FACTOR_LABELS: Record<string, string> = {
   dependency_impact: "Dependency Impact",
 };
 
-// ---- Phase 7: response & reporting (FR-26/27/28/29/32) ----
+// ---- Response & reporting ----
 
 export type RemediationPlan = {
   id: string;
@@ -577,7 +577,7 @@ export type AuditEvent = {
   created_at: string;
 };
 
-// ---- Phase 8: notifications, alerts, feedback (FR-33/41/42/43/44) ----
+// ---- Notifications, alerts, feedback ----
 
 export type NotificationRecord = {
   id: string;
@@ -635,7 +635,7 @@ export type FeedbackRecord = {
   updated_at: string;
 };
 
-// ---- Phase 9: anomaly detection & reliability analytics (FR-30/31) ----
+// ---- Anomaly detection & reliability analytics ----
 
 export type AnomalyRecord = {
   id: string;
@@ -693,6 +693,8 @@ export type ReliabilityOverview = {
   active_anomaly_count: number;
   mttr_hours: number | null;
   mttd_hours: number | null;
+  investigated_count: number;
+  investigation_rate: number | null;
 };
 
 export const ANOMALY_STATUSES = [

@@ -1,9 +1,8 @@
 "use client";
 
-// Risk & Priority panel (SRS §10, §4.7, FR-39/40, NFR-15).
-// Shows the current risk score, P1–P4 priority, factor breakdown with
-// contributions, unknown inputs, config version, and an authorized override
-// control. Fetched from GET /api/incidents/{id}/risk.
+// Risk & Priority panel. Shows the current risk score, P1–P4 priority, factor
+// breakdown with contributions, unknown inputs, config version, and an
+// authorized override control. Fetched from GET /api/incidents/{id}/risk.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -146,7 +145,7 @@ export function RiskPanel({ incidentId }: { incidentId: string }) {
         <div>
           <h2>Risk & Priority</h2>
           <div className="panel-sub">
-            Deterministic score from weighted impact factors (FR-39)
+            Deterministic score from weighted impact factors
           </div>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
@@ -268,7 +267,7 @@ export function RiskPanel({ incidentId }: { incidentId: string }) {
               </select>
             </label>
             <label className="field">
-              <span>Rationale (required, FR-40)</span>
+              <span>Rationale (required)</span>
               <input
                 type="text"
                 placeholder="Why is the computed priority incorrect?"

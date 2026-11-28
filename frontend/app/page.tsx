@@ -1,23 +1,19 @@
 "use client";
 
-// Operations Overview dashboard (SRS §10). Canonical layout:
-// docs/incidentIq-dashboard.png — KPI row, incident-volume trend, severity
-// distribution, active-incident table, service health, and an agent/responder
-// activity feed.
-//
-// Live backing: open-incident count, severity distribution, the active-incident
-// table, and the 14-day trend are derived from /api/incidents when data exists.
-// Reliability metrics (MTTD/MTTR), AI auto-investigation rate, per-service
-// telemetry and the activity feed have no backend source yet (they arrive with
-// anomaly detection, the knowledge loop, and metrics adapters in later phases),
-// so they render representative sample values until those services land. When no
-// incidents are returned, every panel falls back to the sample so the dashboard
-// is always demonstrable (SRS §8.1).
+// Operations Overview dashboard. All data comes from the API — KPIs from
+// /api/analytics/overview, incidents from /api/incidents, and audit events
+// from /api/audit. Empty states render when no data exists.
 
 import Link from "next/link";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 
-import { Incident, ReliabilityOverview, apiFetch } from "../lib/api";
+import {
+  AuditEvent,
+  Incident,
+  ReliabilityOverview,
+  ServiceIncidentSummary,
+  apiFetch,
+} from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { AppShell } from "../components/AppShell";
 import {
@@ -31,9 +27,6 @@ import {
   UserCheckIcon,
 } from "../components/icons";
 
-// ------------------------------------------------------------------ //
-// Severity palette (shared with globals.css tokens).
-// ------------------------------------------------------------------ //
 const SEV = {
   critical: { label: "Critical", color: "var(--sev-critical)", priority: "P1" },
   high: { label: "High", color: "var(--sev-high)", priority: "P2" },
@@ -44,13 +37,9 @@ const SEV = {
 type SevKey = keyof typeof SEV;
 const SEV_ORDER: SevKey[] = ["critical", "high", "medium", "low"];
 
-// ------------------------------------------------------------------ //
-// Sample data — mirrors the reference mockup exactly. Used as the fallback
-// whenever a panel has no live source.
-// ------------------------------------------------------------------ //
-
 type ActiveRow = {
   id: string;
+  incidentId: string;
   title: string;
   severity: SevKey;
   services: string[];
@@ -58,148 +47,6 @@ type ActiveRow = {
   progressKind: "running" | "ready" | "triaged" | "monitoring";
   updated: string;
 };
-
-const SAMPLE_ACTIVE: ActiveRow[] = [
-  {
-    id: "INC-4821",
-    title: "Checkout API 504 Gateway Timeouts",
-    severity: "critical",
-    services: ["payments-gateway", "checkout-api"],
-    progress: "Running (78%)",
-    progressKind: "running",
-    updated: "4m ago",
-  },
-  {
-    id: "INC-4820",
-    title: "Kafka Consumer Lag on Order Events",
-    severity: "critical",
-    services: ["order-events-worker"],
-    progress: "Ready (91%)",
-    progressKind: "ready",
-    updated: "18m ago",
-  },
-  {
-    id: "INC-4818",
-    title: "Elevated Redis Cache Evictions (us-east-1)",
-    severity: "high",
-    services: ["session-cache", "auth-token-service"],
-    progress: "Running (45%)",
-    progressKind: "running",
-    updated: "34m ago",
-  },
-  {
-    id: "INC-4815",
-    title: "Webhook Delivery Retry Queue Growth",
-    severity: "high",
-    services: ["notifications-dispatcher"],
-    progress: "Triaged",
-    progressKind: "triaged",
-    updated: "1h 12m ago",
-  },
-  {
-    id: "INC-4812",
-    title: "Read Replica Replication Delay > 800ms",
-    severity: "medium",
-    services: ["catalog-db-replica"],
-    progress: "Monitoring",
-    progressKind: "monitoring",
-    updated: "2h 05m ago",
-  },
-];
-
-const SAMPLE_SEV: Record<SevKey, number> = {
-  critical: 2,
-  high: 5,
-  medium: 4,
-  low: 3,
-};
-
-// 14 days of {critical, high, medium, low} counts, oldest → newest (today last).
-const SAMPLE_TREND: [number, number, number, number][] = [
-  [1, 2, 2, 1],
-  [1, 1, 3, 2],
-  [2, 2, 2, 3],
-  [1, 3, 1, 2],
-  [0, 2, 3, 1],
-  [2, 3, 2, 2],
-  [1, 2, 4, 3],
-  [1, 1, 2, 1],
-  [2, 2, 3, 2],
-  [1, 3, 2, 3],
-  [2, 4, 3, 2],
-  [1, 2, 2, 1],
-  [2, 3, 4, 3],
-  [2, 5, 4, 3],
-];
-
-type Health = "healthy" | "at-risk" | "degraded";
-const SAMPLE_HEALTH: { name: string; metrics: string; health: Health }[] = [
-  { name: "payments-gateway", metrics: "P99: 1,840ms · Error rate: 4.2%", health: "degraded" },
-  { name: "order-events-worker", metrics: "Lag: 42,100 msgs · Throughput: 890/s", health: "degraded" },
-  { name: "session-cache", metrics: "Hit ratio: 82.4% · Mem: 94%", health: "at-risk" },
-  { name: "auth-token-service", metrics: "P99: 42ms · Error rate: 0.01%", health: "healthy" },
-  { name: "catalog-search", metrics: "P99: 68ms · Error rate: 0.02%", health: "healthy" },
-];
-
-type Activity = {
-  icon: "agent" | "log" | "user" | "report";
-  text: ReactElement;
-  meta: string;
-};
-const SAMPLE_ACTIVITY: Activity[] = [
-  {
-    icon: "agent",
-    text: (
-      <>
-        Root-Cause Agent correlated <IncRef id="INC-4821" /> with deploy{" "}
-        <span className="mono">v2.14.0</span>
-      </>
-    ),
-    meta: "14:32:08 · Confidence 86%",
-  },
-  {
-    icon: "log",
-    text: (
-      <>
-        Log Analyzer detected <span className="mono">HikariPool-1</span> connection
-        exhaustion on <span className="mono">payments-db-01</span>
-      </>
-    ),
-    meta: "14:28:41 · 1,420 error events",
-  },
-  {
-    icon: "user",
-    text: (
-      <>
-        Marcus Chen acknowledged <IncRef id="INC-4820" /> and assigned Investigation
-        #892
-      </>
-    ),
-    meta: "14:19:12 · On-call Primary",
-  },
-  {
-    icon: "report",
-    text: (
-      <>
-        Postmortem draft generated for <IncRef id="INC-4809" /> (CDN TLS Handshake
-        Spike)
-      </>
-    ),
-    meta: "14:04:55 · Ready for review",
-  },
-];
-
-// ------------------------------------------------------------------ //
-// Helpers
-// ------------------------------------------------------------------ //
-
-function IncRef({ id }: { id: string }) {
-  return (
-    <Link href="/incidents" className="link">
-      {id}
-    </Link>
-  );
-}
 
 function sevKey(s: string): SevKey {
   const k = s.toLowerCase();
@@ -235,7 +82,6 @@ function progressKindFor(status: string): ActiveRow["progressKind"] {
   }
 }
 
-// Build the active-incident rows from live data (open incidents, most recent).
 function toActiveRows(incidents: Incident[]): ActiveRow[] {
   const open = incidents.filter(
     (i) => i.status !== "Resolved" && i.status !== "Closed",
@@ -248,6 +94,7 @@ function toActiveRows(incidents: Incident[]): ActiveRow[] {
   });
   return open.slice(0, 6).map((i) => ({
     id: i.id.slice(0, 8).toUpperCase(),
+    incidentId: i.id,
     title: i.title,
     severity: sevKey(i.severity),
     services: i.service_name ? [i.service_name] : [],
@@ -266,69 +113,67 @@ function severityCounts(incidents: Incident[]): Record<SevKey, number> {
   return counts;
 }
 
-function trendFromIncidents(
-  incidents: Incident[],
-): [number, number, number, number][] {
-  const days: [number, number, number, number][] = Array.from(
-    { length: 14 },
-    () => [0, 0, 0, 0],
-  );
-  const now = new Date();
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - 13);
-  for (const inc of incidents) {
-    const t = new Date(inc.first_seen_at ?? inc.created_at).getTime();
-    if (Number.isNaN(t)) continue;
-    const idx = Math.floor((t - start.getTime()) / 86400000);
-    if (idx < 0 || idx > 13) continue;
-    const col = SEV_ORDER.indexOf(sevKey(inc.severity));
-    days[idx][col] += 1;
-  }
-  return days;
+type Health = "healthy" | "at-risk" | "degraded";
+
+function serviceHealth(svc: ServiceIncidentSummary): Health {
+  if (svc.severity_breakdown.critical > 0) return "degraded";
+  if (svc.severity_breakdown.high > 0 || svc.open_incidents > 2) return "at-risk";
+  return "healthy";
 }
 
-// ------------------------------------------------------------------ //
-// Dashboard
-// ------------------------------------------------------------------ //
+function serviceMetrics(svc: ServiceIncidentSummary): string {
+  const parts: string[] = [];
+  parts.push(`${svc.total_incidents} incidents`);
+  parts.push(`${svc.open_incidents} open`);
+  if (svc.recurrence_count > 0) parts.push(`${svc.recurrence_count}x recurrence`);
+  return parts.join(" · ");
+}
+
+function actorIcon(evt: AuditEvent): "agent" | "log" | "user" | "report" {
+  if (evt.actor_kind === "agent" || evt.actor_kind === "orchestrator") return "agent";
+  if (evt.actor_kind === "user") return "user";
+  if (evt.operation.includes("report")) return "report";
+  return "log";
+}
 
 function DashboardContent() {
   const { token } = useAuth();
-  const [incidents, setIncidents] = useState<Incident[] | null>(null);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
   const [analytics, setAnalytics] = useState<ReliabilityOverview | null>(null);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!token) return;
-    apiFetch<Incident[]>("/api/incidents", { token })
-      .then(setIncidents)
-      .catch(() => setIncidents([]));
-    apiFetch<ReliabilityOverview>("/api/analytics/overview?days=7", { token })
-      .then(setAnalytics)
-      .catch(() => {});
+    Promise.all([
+      apiFetch<Incident[]>("/api/incidents", { token }).catch(() => []),
+      apiFetch<ReliabilityOverview>("/api/analytics/overview?days=14", { token }).catch(
+        () => null,
+      ),
+      apiFetch<AuditEvent[]>("/api/audit?limit=10", { token }).catch(() => []),
+    ]).then(([inc, ana, aud]) => {
+      setIncidents(inc);
+      setAnalytics(ana);
+      setAuditEvents(aud ?? []);
+      setLoading(false);
+    });
   }, [token]);
 
-  const hasLive = (incidents?.length ?? 0) > 0;
+  const activeRows = useMemo(() => toActiveRows(incidents), [incidents]);
 
-  const activeRows = useMemo(
-    () => (hasLive ? toActiveRows(incidents!) : SAMPLE_ACTIVE),
-    [hasLive, incidents],
-  );
+  const sevCounts = useMemo(() => severityCounts(incidents), [incidents]);
 
-  const sevCounts = useMemo(
-    () => (hasLive ? severityCounts(incidents!) : SAMPLE_SEV),
-    [hasLive, incidents],
-  );
-
-  const trend = useMemo(() => {
-    if (!hasLive) return SAMPLE_TREND;
-    const t = trendFromIncidents(incidents!);
-    const total = t.reduce((s, d) => s + d[0] + d[1] + d[2] + d[3], 0);
-    return total > 0 ? t : SAMPLE_TREND;
-  }, [hasLive, incidents]);
+  const trend = analytics?.daily_trend ?? [];
 
   const activeTotal = SEV_ORDER.reduce((s, k) => s + sevCounts[k], 0);
   const critHigh = sevCounts.critical + " Critical · " + sevCounts.high + " High · ";
   const medLow = sevCounts.medium + sevCounts.low + " Med/Low";
+
+  const svcSummaries = analytics?.service_summaries ?? [];
+
+  if (loading) {
+    return <p className="muted">Loading dashboard…</p>;
+  }
 
   return (
     <>
@@ -338,15 +183,22 @@ function DashboardContent() {
           title="Active Incidents"
           icon={<AlertCircleIcon />}
           value={String(activeTotal)}
-          delta={{ text: "-3 today", tone: "down" }}
-          caption={critHigh + medLow}
+          delta={
+            analytics
+              ? { text: `${analytics.total_incidents} total`, tone: "muted" }
+              : undefined
+          }
+          caption={activeTotal > 0 ? critHigh + medLow : "No active incidents"}
         />
         <Kpi
           title="Mean Time to Detect"
           icon={<TargetIcon />}
-          value="2m 18s"
-          delta={{ text: "-14% vs 7d", tone: "up" }}
-          caption="Automated anomaly trigger"
+          value={
+            analytics?.mttd_hours != null
+              ? `${analytics.mttd_hours.toFixed(1)}h`
+              : "—"
+          }
+          caption={analytics?.mttd_hours != null ? "Based on recent incidents" : "No data yet"}
         />
         <Kpi
           title="Mean Time to Resolve"
@@ -354,18 +206,39 @@ function DashboardContent() {
           value={
             analytics?.mttr_hours != null
               ? `${analytics.mttr_hours.toFixed(1)}h`
-              : "24m 40s"
+              : "—"
           }
-          delta={{ text: analytics ? `${analytics.resolved_incidents} resolved` : "-19% vs 7d", tone: "up" }}
-          caption="Target SLA: < 30m for P1/P2"
+          delta={
+            analytics
+              ? { text: `${analytics.resolved_incidents} resolved`, tone: "muted" }
+              : undefined
+          }
+          caption={analytics?.mttr_hours != null ? "Based on resolved incidents" : "No data yet"}
         />
         <Kpi
           title="AI Auto-Investigated"
           icon={<SparkIcon />}
-          value="92.8%"
-          valuePositive
-          delta={{ text: "13 / 14", tone: "muted" }}
-          caption="84% avg confidence"
+          value={
+            analytics?.investigation_rate != null
+              ? `${analytics.investigation_rate}%`
+              : "—"
+          }
+          valuePositive={
+            analytics?.investigation_rate != null && analytics.investigation_rate > 50
+          }
+          delta={
+            analytics
+              ? {
+                  text: `${analytics.investigated_count} / ${analytics.total_incidents}`,
+                  tone: "muted",
+                }
+              : undefined
+          }
+          caption={
+            analytics?.investigation_rate != null
+              ? "Incidents with investigations"
+              : "No data yet"
+          }
         />
       </div>
 
@@ -391,7 +264,13 @@ function DashboardContent() {
               ))}
             </div>
           </div>
-          <TrendChart data={trend} />
+          {trend.length > 0 ? (
+            <TrendChart data={trend} />
+          ) : (
+            <p className="muted" style={{ padding: 16 }}>
+              No incident data yet. Create incidents to see the trend.
+            </p>
+          )}
         </section>
 
         <section className="panel">
@@ -399,7 +278,7 @@ function DashboardContent() {
             <div>
               <h2>Severity Distribution</h2>
               <div className="panel-sub">
-                Breakdown of {activeTotal} active incidents
+                Breakdown of {activeTotal} active incident{activeTotal !== 1 ? "s" : ""}
               </div>
             </div>
           </div>
@@ -413,7 +292,7 @@ function DashboardContent() {
           <div>
             <h2>Active Incidents</h2>
             <div className="panel-sub">
-              Prioritized by severity and live AI investigation progress
+              Prioritized by severity and investigation status
             </div>
           </div>
           <Link href="/incidents" className="btn sm">
@@ -430,60 +309,88 @@ function DashboardContent() {
             <div>
               <h2>Service Health</h2>
               <div className="panel-sub">
-                Tier-1 production services · real-time telemetry
+                Incident-derived health for top services
               </div>
             </div>
             <Link href="/services" className="link sm">
               All services
             </Link>
           </div>
-          <ul className="svc-health">
-            {SAMPLE_HEALTH.map((s) => (
-              <li key={s.name}>
-                <div>
-                  <div className="svc-name">{s.name}</div>
-                  <div className="svc-metrics">{s.metrics}</div>
-                </div>
-                <span className={`pill health-${s.health}`}>
-                  {s.health === "at-risk"
-                    ? "AT RISK"
-                    : s.health.toUpperCase()}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {svcSummaries.length > 0 ? (
+            <ul className="svc-health">
+              {svcSummaries.slice(0, 5).map((s) => {
+                const h = serviceHealth(s);
+                return (
+                  <li key={s.service_name}>
+                    <div>
+                      <div className="svc-name">{s.service_name}</div>
+                      <div className="svc-metrics">{serviceMetrics(s)}</div>
+                    </div>
+                    <span className={`pill health-${h}`}>
+                      {h === "at-risk" ? "AT RISK" : h.toUpperCase()}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted">
+              No service data yet. Add services and incidents to see health.
+            </p>
+          )}
         </section>
 
         <section className="panel">
           <div className="panel-head">
             <div>
               <h2>Recent Activity</h2>
-              <div className="panel-sub">AI agent findings and responder actions</div>
+              <div className="panel-sub">Audit trail of agent and user actions</div>
             </div>
-            <span className="muted sm">UTC</span>
           </div>
-          <ul className="activity">
-            {SAMPLE_ACTIVITY.map((a, idx) => (
-              <li key={idx}>
-                <span className={`activity-icon ${a.icon}`}>
-                  <ActivityIcon kind={a.icon} />
-                </span>
-                <div className="activity-body">
-                  <div className="activity-text">{a.text}</div>
-                  <div className="activity-meta">{a.meta}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {auditEvents.length > 0 ? (
+            <ul className="activity">
+              {auditEvents.map((evt) => {
+                const kind = actorIcon(evt);
+                return (
+                  <li key={evt.id}>
+                    <span className={`activity-icon ${kind}`}>
+                      <ActivityIcon kind={kind} />
+                    </span>
+                    <div className="activity-body">
+                      <div className="activity-text">
+                        <strong>{evt.actor_label ?? evt.actor_kind}</strong>{" "}
+                        {evt.operation}
+                        {evt.target_type && (
+                          <>
+                            {" "}
+                            <span className="code-chip">
+                              {evt.target_type}
+                            </span>
+                          </>
+                        )}
+                        {evt.message && (
+                          <span className="muted"> — {evt.message}</span>
+                        )}
+                      </div>
+                      <div className="activity-meta">
+                        {new Date(evt.created_at).toLocaleTimeString()} ·{" "}
+                        {evt.outcome}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted">
+              No activity yet. Actions and agent runs will appear here.
+            </p>
+          )}
         </section>
       </div>
     </>
   );
 }
-
-// ------------------------------------------------------------------ //
-// Pieces
-// ------------------------------------------------------------------ //
 
 function Kpi({
   title,
@@ -497,7 +404,7 @@ function Kpi({
   icon: ReactElement;
   value: string;
   valuePositive?: boolean;
-  delta: { text: string; tone: "up" | "down" | "muted" };
+  delta?: { text: string; tone: "up" | "down" | "muted" };
   caption: string;
 }) {
   return (
@@ -508,23 +415,27 @@ function Kpi({
       </div>
       <div className="kpi-value">
         <span className={valuePositive ? "num pos" : "num"}>{value}</span>
-        <span className={`kpi-delta ${delta.tone}`}>{delta.text}</span>
+        {delta && (
+          <span className={`kpi-delta ${delta.tone}`}>{delta.text}</span>
+        )}
       </div>
       <div className="kpi-caption">{caption}</div>
     </div>
   );
 }
 
-function TrendChart({ data }: { data: [number, number, number, number][] }) {
+function TrendChart({ data }: { data: ReliabilityOverview["daily_trend"] }) {
+  if (!data || data.length === 0) return null;
+
   const W = 700;
   const H = 200;
   const padTop = 12;
-  const baseline = H - 6;
+  const baseline = H - 24;
   const usableH = baseline - padTop;
   const slot = W / data.length;
   const barW = Math.min(30, slot * 0.62);
 
-  const max = Math.max(1, ...data.map((d) => d[0] + d[1] + d[2] + d[3]));
+  const max = Math.max(1, ...data.map((d) => d.total));
 
   return (
     <>
@@ -533,16 +444,15 @@ function TrendChart({ data }: { data: [number, number, number, number][] }) {
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label="Stacked bar chart of daily incident counts by severity over 14 days"
+        aria-label="Stacked bar chart of daily incident counts by severity"
       >
         {data.map((day, i) => {
           const x = i * slot + (slot - barW) / 2;
           let y = baseline;
-          // Stack bottom → top: critical, high, medium, low.
           return (
             <g key={i}>
-              {SEV_ORDER.map((k, si) => {
-                const count = day[si];
+              {SEV_ORDER.map((k) => {
+                const count = day[k];
                 const h = (count / max) * usableH;
                 if (h <= 0) return null;
                 y -= h;
@@ -563,9 +473,13 @@ function TrendChart({ data }: { data: [number, number, number, number][] }) {
         })}
       </svg>
       <div className="chart-xaxis">
-        <span>Nov 14</span>
-        <span>Nov 20</span>
-        <span>Nov 27 (Today)</span>
+        {data.length > 2 && (
+          <>
+            <span>{data[0].date}</span>
+            <span>{data[Math.floor(data.length / 2)].date}</span>
+            <span>{data[data.length - 1].date}</span>
+          </>
+        )}
       </div>
     </>
   );
@@ -618,7 +532,7 @@ function SeverityDistribution({
 
 function ActiveTable({ rows }: { rows: ActiveRow[] }) {
   if (rows.length === 0) {
-    return <p className="muted">No active incidents. 🎉</p>;
+    return <p className="muted">No active incidents.</p>;
   }
   return (
     <table className="table">
@@ -628,7 +542,7 @@ function ActiveTable({ rows }: { rows: ActiveRow[] }) {
           <th>Incident</th>
           <th>Severity</th>
           <th>Affected Services</th>
-          <th>Investigation</th>
+          <th>Status</th>
           <th>Updated</th>
         </tr>
       </thead>
@@ -636,7 +550,7 @@ function ActiveTable({ rows }: { rows: ActiveRow[] }) {
         {rows.map((r) => (
           <tr key={r.id}>
             <td>
-              <Link href="/incidents" className="link">
+              <Link href={`/incidents/${r.incidentId}`} className="link">
                 {r.id}
               </Link>
             </td>
@@ -670,7 +584,7 @@ function ActiveTable({ rows }: { rows: ActiveRow[] }) {
   );
 }
 
-function ActivityIcon({ kind }: { kind: Activity["icon"] }) {
+function ActivityIcon({ kind }: { kind: "agent" | "log" | "user" | "report" }) {
   switch (kind) {
     case "agent":
       return <CpuIcon size={16} />;

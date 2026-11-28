@@ -194,7 +194,7 @@ export function DocIcon({ size = 16, className }: IconProps) {
   );
 }
 
-// --- Phase 8 icons ---
+// --- Additional icons ---
 
 export function NotificationsIcon({ size = 18, className }: IconProps) {
   return (
@@ -230,6 +230,24 @@ export function AnalyticsIcon({ size = 18, className }: IconProps) {
     <svg {...base(size, className)}>
       <path d="M3 3v18h18" />
       <path d="M7 14l4-4 4 4 5-6" />
+    </svg>
+  );
+}
+
+export function UserIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5.5 21a6.5 6.5 0 0 1 13 0" />
+    </svg>
+  );
+}
+
+export function LockIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 
-// Sign in / register screen (SRS §10, FR-01). A single screen toggles between
-// signing into an existing account and registering a new workspace. On success
-// the user is redirected to the dashboard.
+// Sign in / register screen. Toggles between signing into an existing account
+// and registering a new workspace. On success the user is redirected to the
+// dashboard.
 
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";

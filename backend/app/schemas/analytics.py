@@ -40,3 +40,5 @@ class ReliabilityOverviewResponse(BaseModel):
     active_anomaly_count: int
     mttr_hours: float | None
     mttd_hours: float | None
+    investigated_count: int = 0
+    investigation_rate: float | None = None

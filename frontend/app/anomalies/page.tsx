@@ -1,8 +1,8 @@
 "use client";
 
-// Anomaly detection screen (SRS §10, FR-30, AC-18). Lists detected anomalies
-// pending triage — an anomaly is NOT automatically an incident (§4.5). Users
-// can dismiss, acknowledge, or promote anomalies to incidents.
+// Anomaly detection screen. Lists detected anomalies pending triage — an
+// anomaly is not automatically an incident. Users can dismiss, acknowledge,
+// or promote anomalies to incidents.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -134,7 +134,7 @@ function AnomaliesContent() {
             {detecting ? "Detecting…" : "Run Detection"}
           </button>
           <span className="muted" style={{ fontSize: 12 }}>
-            Anomalies are alerts pending triage, not automatic incidents (§4.5)
+            Anomalies are alerts pending triage, not automatic incidents
           </span>
         </div>
       </div>

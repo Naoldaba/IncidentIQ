@@ -1,8 +1,6 @@
-// Phase 7 response & reporting components (FR-26/27/28/29/32, §10).
-//
-// The UI distinguishes facts, hypotheses, recommendations, notes, and confirmed
-// resolutions (§10). Approval-controlled actions require explicit human approval
-// before execution (FR-27, §12).
+// Response & reporting components. The UI distinguishes facts, hypotheses,
+// recommendations, notes, and confirmed resolutions. Approval-controlled actions
+// require explicit human approval before execution.
 
 "use client";
 
@@ -32,7 +30,7 @@ function confidencePct(c: number | null | undefined): string {
   return c == null ? "—" : `${Math.round(c * 100)}%`;
 }
 
-// --- Remediation Plans (FR-26) -----------------------------------------------
+// --- Remediation Plans -------------------------------------------------------
 
 export function RemediationPlans({ incidentId }: { incidentId: string }) {
   const { token } = useAuth();
@@ -55,7 +53,7 @@ export function RemediationPlans({ incidentId }: { incidentId: string }) {
       </h2>
       <p className="muted sm">
         Actionable remediation steps with risk assessment and verification.
-        Production-changing actions are excluded (§3.3). Confidence is indicative
+        Production-changing actions are excluded. Confidence is indicative
         only.
       </p>
       {plans.map((p) => (
@@ -108,7 +106,7 @@ export function RemediationPlans({ incidentId }: { incidentId: string }) {
   );
 }
 
-// --- Action Review / Approval Workflow (FR-27, FR-28, §12) -------------------
+// --- Action Review / Approval Workflow ----------------------------------------
 
 function decisionClass(d: string): string {
   switch (d) {
@@ -192,8 +190,8 @@ export function ActionReview({ incidentId }: { incidentId: string }) {
     <section className="panel">
       <h2>Approval-controlled actions ({actions.length})</h2>
       <p className="muted sm">
-        External actions require explicit human approval before execution (FR-27,
-        §12). Approve or reject each proposed action below.
+        External actions require explicit human approval before execution.
+        Approve or reject each proposed action below.
       </p>
       {error && <div className="alert">{error}</div>}
       {actions.map((a) => (
@@ -253,7 +251,7 @@ export function ActionReview({ incidentId }: { incidentId: string }) {
   );
 }
 
-// --- Incident Notes & Corrections (FR-32, §4.4) -----------------------------
+// --- Incident Notes & Corrections --------------------------------------------
 
 const NOTE_KIND_LABELS: Record<string, string> = {
   note: "Note",
@@ -310,8 +308,8 @@ export function IncidentNotes({ incidentId }: { incidentId: string }) {
     <section className="panel">
       <h2>Notes &amp; corrections</h2>
       <p className="muted sm">
-        Add notes, correct classifications, or record resolution evidence (FR-32,
-        §4.4). The UI distinguishes user notes from AI findings (§10).
+        Add notes, correct classifications, or record resolution evidence. User
+        notes are visually distinguished from AI findings.
       </p>
 
       {notes && notes.length > 0 && (
@@ -367,7 +365,7 @@ export function IncidentNotes({ incidentId }: { incidentId: string }) {
   );
 }
 
-// --- Investigation Report / Postmortem (FR-29, §6.6) -------------------------
+// --- Investigation Report / Postmortem ----------------------------------------
 
 function SectionKindTag({ kind }: { kind: string }) {
   return <span className={`kind ${kind}`}>{kind}</span>;

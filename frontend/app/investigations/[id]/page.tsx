@@ -1,14 +1,10 @@
 "use client";
 
-// Investigation Trace screen (SRS §10). Makes agent activity transparent: the
-// orchestrator's plan (selected vs. deferred agents with reasons, §6.4), the
-// execution budget (FR-13), each agent task (status, delegation rationale,
-// output, retries, errors), the evidence gathered (FR-25), and the audit trail
-// (FR-34, AC-16).
-//
-// Per §10 the UI visually distinguishes observed FACTS from AI HYPOTHESES and
-// RECOMMENDATIONS, and never exposes hidden chain-of-thought or sensitive
-// prompts — only concise task summaries and structured outputs.
+// Investigation Trace screen. Makes agent activity transparent: the
+// orchestrator's plan (selected vs. skipped agents with reasons), the execution
+// budget, each agent task (status, delegation rationale, output, retries,
+// errors), the evidence gathered, and the audit trail. The UI distinguishes
+// observed facts from AI hypotheses and recommendations.
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -157,7 +153,7 @@ function Plan({ trace }: { trace: InvestigationTrace }) {
       <p className="muted sm">
         The orchestrator dynamically selects agents from triage output, available
         integrations, and service metadata — recording selected and skipped agents,
-        each with a reason (§6.4, FR-10).
+        each with a reason.
       </p>
       {(plan.selected ?? []).map((s) => (
         <div className="row" key={`sel-${s.agent_type}`}>
@@ -199,7 +195,7 @@ function Budgets({ trace }: { trace: InvestigationTrace }) {
   ];
   return (
     <section className="panel">
-      <h2>Execution budget (FR-13)</h2>
+      <h2>Execution budget</h2>
       <p className="muted sm">
         Bounded per investigation so a run cannot loop or spend unboundedly.
       </p>
@@ -366,7 +362,7 @@ function TriageOutput({ output }: { output: Record<string, unknown> }) {
       )}
       {refs.length > 0 && (
         <div className="muted sm" style={{ marginTop: 6 }}>
-          grounded in {refs.length} evidence record(s) (FR-25)
+          grounded in {refs.length} evidence record(s)
         </div>
       )}
     </div>
@@ -399,7 +395,7 @@ function AuditTrail({ rows }: { rows: AuditEvent[] }) {
   if (rows.length === 0) return null;
   return (
     <section className="panel">
-      <h2>Audit trail (FR-34)</h2>
+      <h2>Audit trail</h2>
       <table className="table">
         <thead>
           <tr>

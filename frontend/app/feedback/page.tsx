@@ -1,8 +1,8 @@
 "use client";
 
-// Feedback & resolution review screen (SRS §10, FR-44, §9.2, AC-21).
-// Lists feedback records, supports approval workflow (only approved records
-// enter retrieval), and allows corrections and retirement.
+// Feedback & resolution review screen. Lists feedback records, supports
+// approval workflow (only approved records enter retrieval), and allows
+// corrections and retirement.
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";

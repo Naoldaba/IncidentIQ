@@ -1,8 +1,7 @@
 "use client";
 
-// Alert signals screen (SRS §10, FR-41, AC-22). Lists normalized alert/metric
-// signals from external providers. Signals can be associated with services or
-// incidents, or dismissed.
+// Alert signals screen. Lists normalized alert/metric signals from external
+// providers. Signals can be associated with services or incidents, or dismissed.
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";

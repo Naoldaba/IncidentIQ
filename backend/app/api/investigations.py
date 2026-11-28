@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
@@ -39,6 +39,54 @@ from app.schemas.investigation import (
 )
 
 router = APIRouter(prefix="/api", tags=["investigations"])
+
+
+@router.get("/investigations", response_model=list[InvestigationResponse])
+def list_investigations(
+    current_user: CurrentUser,
+    db: DbSession,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[Investigation]:
+    """List the workspace's investigation runs, newest first."""
+    stmt = (
+        select(Investigation)
+        .where(Investigation.workspace_id == current_user.workspace_id)
+        .order_by(Investigation.created_at.desc())
+        .limit(limit)
+    )
+    return list(db.scalars(stmt))
+
+
+@router.get("/audit", response_model=list[AuditEventResponse])
+def list_audit_events(
+    current_user: CurrentUser,
+    db: DbSession,
+    limit: int = Query(default=30, ge=1, le=200),
+) -> list[AuditEventResponse]:
+    """Recent workspace audit events for the activity feed (FR-34)."""
+    rows = db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.workspace_id == current_user.workspace_id)
+        .order_by(AuditEvent.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        AuditEventResponse(
+            id=r.id,
+            actor_kind=r.actor_kind,
+            actor_id=r.actor_id,
+            actor_label=r.actor_label,
+            operation=r.operation,
+            target_type=r.target_type,
+            target_id=r.target_id,
+            outcome=r.outcome,
+            correlation_id=r.correlation_id,
+            metadata=r.event_metadata,
+            message=r.message,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]
 
 
 def _load_findings(db: DbSession, investigation: Investigation) -> InvestigationFindings:

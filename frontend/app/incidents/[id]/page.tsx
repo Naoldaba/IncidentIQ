@@ -1,10 +1,9 @@
 "use client";
 
-// Incident detail screen (SRS §10). Shows the incident, its events, affected
-// service, status, and a derived timeline, plus authorized controls to advance
-// the lifecycle (FR-08) and override severity (FR-15). The UI distinguishes
-// observed facts (events, timeline) from controls; AI hypotheses and
-// recommendations arrive with the investigation phases.
+// Incident detail screen. Shows the incident, its events, affected service,
+// status, and a derived timeline, plus controls to advance the lifecycle and
+// override severity. The UI distinguishes observed facts from AI hypotheses
+// and recommendations.
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -191,7 +190,7 @@ function DetailContent({ id }: { id: string }) {
         {actionError && <div className="alert">{actionError}</div>}
         <div className="form grid2">
           <label className="field">
-            <span>Advance status (FR-08)</span>
+            <span>Advance status</span>
             <select
               value=""
               disabled={busy || nextStatuses.length === 0}
@@ -208,7 +207,7 @@ function DetailContent({ id }: { id: string }) {
             </select>
           </label>
           <label className="field">
-            <span>Override severity (FR-15)</span>
+            <span>Override severity</span>
             <select
               value={incident.severity}
               disabled={busy}
@@ -237,9 +236,9 @@ function DetailContent({ id }: { id: string }) {
   );
 }
 
-// Investigation findings for the incident's latest run (§10): AI hypotheses,
-// correlated incidents, and change analysis — each clearly labelled and framed as
-// a signal, not proof. Empty until the worker finishes the investigation.
+// Investigation findings for the incident's latest run: AI hypotheses,
+// correlated incidents, and change analysis — each clearly labelled and framed
+// as a signal, not proof. Empty until the worker finishes the investigation.
 function Findings({ incidentId }: { incidentId: string }) {
   const { token } = useAuth();
   const [findings, setFindings] = useState<InvestigationFindings | null>(null);
@@ -292,7 +291,7 @@ function InvestigationList({ incidentId }: { incidentId: string }) {
     <section className="panel">
       <h2>Investigations</h2>
       <p className="muted sm">
-        Each new incident is investigated by the orchestrator (AC-5). Open a run to
+        Each new incident is investigated by the orchestrator. Open a run to
         see its agent trace, evidence, and audit trail.
       </p>
       {error && <div className="alert">{error}</div>}

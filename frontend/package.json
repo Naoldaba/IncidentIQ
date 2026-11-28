@@ -2,7 +2,7 @@
   "name": "incidentiq-frontend",
   "version": "0.0.0",
   "private": true,
-  "description": "IncidentIQ dashboard (Next.js + TypeScript) — SRS §7.1, §10",
+  "description": "IncidentIQ dashboard (Next.js + TypeScript)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

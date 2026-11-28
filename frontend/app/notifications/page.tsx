@@ -1,9 +1,8 @@
 "use client";
 
-// Notification settings & history screen (SRS §10, FR-33/42/43). Lists
-// notification delivery records, shows delivery status, and provides retry
-// controls. In-app display of investigation progress, approval requests,
-// and action outcomes (FR-33).
+// Notification settings & history screen. Lists notification delivery records,
+// shows delivery status, and provides retry controls for investigation
+// progress, approval requests, and action outcomes.
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";

@@ -62,6 +62,8 @@ def _overview_to_response(overview) -> ReliabilityOverviewResponse:
         active_anomaly_count=overview.active_anomaly_count,
         mttr_hours=overview.mttr_hours,
         mttd_hours=overview.mttd_hours,
+        investigated_count=overview.investigated_count,
+        investigation_rate=overview.investigation_rate,
     )
 
 
