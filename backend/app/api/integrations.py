@@ -12,7 +12,7 @@ import json
 import uuid
 
 import httpx
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
@@ -466,10 +466,7 @@ def check_github_repo_access(
 # -- Webhook URL helper ------------------------------------------------------
 
 @router.get("/sentry/webhook-url")
-def sentry_webhook_url(current_user: CurrentUser) -> dict:
-    settings = get_settings()
-    base = f"{settings.api_host}:{settings.api_port}"
-    if settings.api_host == "0.0.0.0":
-        base = f"localhost:{settings.api_port}"
-    url = f"http://{base}/api/webhooks/sentry/{current_user.workspace_id}"
+def sentry_webhook_url(request: Request, current_user: CurrentUser) -> dict:
+    base_url = str(request.base_url).rstrip("/")
+    url = f"{base_url}/api/webhooks/sentry/{current_user.workspace_id}"
     return {"webhook_url": url, "workspace_id": str(current_user.workspace_id)}

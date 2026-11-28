@@ -22,12 +22,26 @@ type RequestOptions = {
   body?: unknown;
 };
 
+/** Map HTTP status codes to user-friendly messages. */
+const STATUS_MESSAGES: Record<number, string> = {
+  400: "The request was invalid. Please check your input and try again.",
+  401: "Your session has expired. Please sign in again.",
+  403: "You don't have permission to perform this action.",
+  404: "The requested resource was not found.",
+  409: "This action conflicts with the current state. Please refresh and try again.",
+  413: "The data you submitted is too large.",
+  422: "Some of the information provided is invalid.",
+  429: "Too many requests. Please wait a moment and try again.",
+  500: "Something went wrong on our end. Please try again shortly.",
+  502: "The server is temporarily unavailable. Please try again in a moment.",
+  503: "The service is currently undergoing maintenance. Please try again later.",
+};
+
 /** Extract a human-readable message from a FastAPI error response. */
 function describeError(status: number, payload: unknown): string {
   if (payload && typeof payload === "object" && "detail" in payload) {
     const detail = (payload as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
-    // Validation errors arrive as a list of {loc, msg, ...}.
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as { msg?: string; loc?: unknown[] };
       if (first?.msg) {
@@ -36,7 +50,7 @@ function describeError(status: number, payload: unknown): string {
       }
     }
   }
-  return `Request failed (${status}).`;
+  return STATUS_MESSAGES[status] ?? "Something unexpected happened. Please try again.";
 }
 
 export async function apiFetch<T>(
@@ -55,7 +69,7 @@ export async function apiFetch<T>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, `Could not reach the API at ${API_BASE}.`);
+    throw new ApiError(0, "Unable to connect to the server. Please check your internet connection and try again.");
   }
 
   if (resp.status === 204) return undefined as T;
