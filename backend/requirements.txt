@@ -34,6 +34,4 @@ pgvector==0.3.6
 python-multipart==0.0.34
 
 # --- Cloud image storage (optional — avatars) ---
-# Only needed when CLOUDINARY_* env vars are set; local file storage is the
-# fallback. Install separately: pip install cloudinary
-# cloudinary==1.41.0
+cloudinary==1.47.0

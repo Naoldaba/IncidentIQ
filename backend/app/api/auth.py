@@ -179,7 +179,7 @@ def upload_avatar(
             detail="Only JPEG, PNG, and WEBP images are accepted.",
         )
 
-    contents = file.read()
+    contents = file.file.read()
     if len(contents) > MAX_AVATAR_SIZE:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
