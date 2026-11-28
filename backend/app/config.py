@@ -51,6 +51,19 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://incidentiq:incidentiq@localhost:5432/incidentiq",
     )
 
+    @property
+    def effective_database_url(self) -> str:
+        """Normalize the DATABASE_URL dialect for SQLAlchemy.
+
+        Render and other providers use ``postgres://`` which SQLAlchemy does not
+        recognize — it needs ``postgresql://``. Also ensure the psycopg driver
+        suffix is present for local compatibility.
+        """
+        url = self.database_url
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
+        return url
+
     # --- Worker -------------------------------------------------------------
     worker_poll_interval_seconds: float = Field(default=5.0)
     # Stable identifier for this worker process, recorded when it claims a task so
