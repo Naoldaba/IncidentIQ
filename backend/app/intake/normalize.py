@@ -145,16 +145,32 @@ def normalize_sentry(payload: dict) -> NormalizedEvent:
     if not isinstance(payload, dict):
         raise PayloadValidationError("Webhook payload must be a JSON object.")
 
-    # Issue-alert webhooks wrap the event under data.event; direct error
-    # webhooks carry the event fields at the top level.
+    # Sentry webhooks come in several shapes:
+    #   - Issue-alert: data.event holds the error event
+    #   - Issue webhook: data.issue holds issue metadata (no raw event)
+    #   - Direct error: event fields at top level
     event_type = EVENT_TYPE_ERROR
     event = payload
     data = payload.get("data")
-    if isinstance(data, dict) and isinstance(data.get("event"), dict):
-        event = data["event"]
-        event_type = EVENT_TYPE_ISSUE_ALERT
+    if isinstance(data, dict):
+        if isinstance(data.get("event"), dict):
+            event = data["event"]
+            event_type = EVENT_TYPE_ISSUE_ALERT
+        elif isinstance(data.get("issue"), dict):
+            event = data["issue"]
+            event_type = EVENT_TYPE_ISSUE_ALERT
 
-    service_name = (event.get("project") or event.get("project_slug") or "").strip()
+    raw_project = (
+        event.get("project")
+        or event.get("project_slug")
+        or payload.get("project_name")
+        or payload.get("project_slug")
+        or (event.get("project") if isinstance(event.get("project"), dict) else None) and event["project"].get("slug")
+        or ""
+    )
+    if isinstance(raw_project, dict):
+        raw_project = raw_project.get("slug") or raw_project.get("name") or ""
+    service_name = str(raw_project).strip()
     if not service_name:
         raise PayloadValidationError(
             "Webhook payload is missing a project/service identifier."
@@ -188,9 +204,10 @@ def normalize_sentry(payload: dict) -> NormalizedEvent:
     raw_fp = event.get("fingerprint")
     explicit_fp = "|".join(str(x) for x in raw_fp) if isinstance(raw_fp, list) and raw_fp else None
 
-    title = (event.get("title") or error_type or "Sentry event").strip()
+    raw_title = event.get("title") or event.get("metadata", {}).get("value") or error_type or "Sentry event"
+    title = str(raw_title).strip()
     culprit = event.get("culprit")
-    level = event.get("level")
+    level = event.get("level") or event.get("metadata", {}).get("level")
 
     return NormalizedEvent(
         source=SOURCE_SENTRY,
