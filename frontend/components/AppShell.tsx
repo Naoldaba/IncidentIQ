@@ -217,10 +217,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
       <aside className={`sidebar${sidebarOpen ? " open" : ""}${collapsed ? " collapsed" : ""}`}>
         <div className="sidebar-brand">
-          <span className="logo-badge" aria-hidden>
+          <span
+            className="logo-badge"
+            role={collapsed ? "button" : undefined}
+            tabIndex={collapsed ? 0 : undefined}
+            aria-label={collapsed ? "Expand sidebar" : undefined}
+            onClick={collapsed ? toggleCollapsed : undefined}
+            style={collapsed ? { cursor: "pointer" } : undefined}
+          >
             <SearchIcon size={16} />
           </span>
           <span className="brand-name">IncidentIQ</span>
+          <button
+            className="collapse-btn"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              {collapsed
+                ? <polyline points="9 18 15 12 9 6" />
+                : <polyline points="15 18 9 12 15 6" />
+              }
+            </svg>
+          </button>
           <button
             className="sidebar-close"
             onClick={closeSidebar}
@@ -256,19 +275,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <line x1="21" y1="12" x2="9" y2="12" />
             </svg>
             <span className="nav-label">Sign out</span>
-          </button>
-          <button
-            className="sidebar-toggle"
-            onClick={toggleCollapsed}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              {collapsed
-                ? <polyline points="9 18 15 12 9 6" />
-                : <polyline points="15 18 9 12 15 6" />
-              }
-            </svg>
-            <span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span>
           </button>
         </div>
       </aside>

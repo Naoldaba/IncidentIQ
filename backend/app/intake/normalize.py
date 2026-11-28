@@ -160,16 +160,24 @@ def normalize_sentry(payload: dict) -> NormalizedEvent:
             event = data["issue"]
             event_type = EVENT_TYPE_ISSUE_ALERT
 
-    raw_project = (
-        event.get("project")
-        or event.get("project_slug")
-        or payload.get("project_name")
-        or payload.get("project_slug")
-        or (event.get("project") if isinstance(event.get("project"), dict) else None) and event["project"].get("slug")
-        or ""
-    )
-    if isinstance(raw_project, dict):
-        raw_project = raw_project.get("slug") or raw_project.get("name") or ""
+    ev_project = event.get("project")
+    # Sentry sends project as a string slug, integer ID, or dict — prefer the
+    # human-readable slug over a numeric ID so incidents group by name.
+    if isinstance(ev_project, dict):
+        raw_project = ev_project.get("slug") or ev_project.get("name") or ""
+    elif isinstance(ev_project, str):
+        raw_project = ev_project
+    else:
+        raw_project = ""
+
+    if not raw_project:
+        raw_project = (
+            event.get("project_slug")
+            or event.get("project_name")
+            or payload.get("project_name")
+            or payload.get("project_slug")
+            or (str(ev_project) if ev_project is not None else "")
+        )
     service_name = str(raw_project).strip()
     if not service_name:
         raise PayloadValidationError(

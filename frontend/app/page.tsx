@@ -348,39 +348,48 @@ function DashboardContent() {
             </div>
           </div>
           {auditEvents.length > 0 ? (
-            <ul className="activity">
-              {auditEvents.map((evt) => {
-                const kind = actorIcon(evt);
-                return (
-                  <li key={evt.id}>
-                    <span className={`activity-icon ${kind}`}>
-                      <ActivityIcon kind={kind} />
-                    </span>
-                    <div className="activity-body">
-                      <div className="activity-text">
-                        <strong>{evt.actor_label ?? evt.actor_kind}</strong>{" "}
-                        {evt.operation}
-                        {evt.target_type && (
-                          <>
-                            {" "}
-                            <span className="code-chip">
-                              {evt.target_type}
-                            </span>
-                          </>
-                        )}
-                        {evt.message && (
-                          <span className="muted"> — {evt.message}</span>
-                        )}
+            <>
+              <ul className="activity">
+                {auditEvents.slice(0, 5).map((evt) => {
+                  const kind = actorIcon(evt);
+                  return (
+                    <li key={evt.id}>
+                      <span className={`activity-icon ${kind}`}>
+                        <ActivityIcon kind={kind} />
+                      </span>
+                      <div className="activity-body">
+                        <div className="activity-text">
+                          <strong>{evt.actor_label ?? evt.actor_kind}</strong>{" "}
+                          {evt.operation}
+                          {evt.target_type && (
+                            <>
+                              {" "}
+                              <span className="code-chip">
+                                {evt.target_type}
+                              </span>
+                            </>
+                          )}
+                          {evt.message && (
+                            <span className="muted"> — {evt.message}</span>
+                          )}
+                        </div>
+                        <div className="activity-meta">
+                          {new Date(evt.created_at).toLocaleTimeString()} ·{" "}
+                          {evt.outcome}
+                        </div>
                       </div>
-                      <div className="activity-meta">
-                        {new Date(evt.created_at).toLocaleTimeString()} ·{" "}
-                        {evt.outcome}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+              {auditEvents.length > 5 && (
+                <div style={{ padding: "8px 16px 12px", textAlign: "center" }}>
+                  <Link href="/investigations" style={{ color: "var(--accent)", fontSize: "0.85rem" }}>
+                    View all activity
+                  </Link>
+                </div>
+              )}
+            </>
           ) : (
             <p className="muted">
               No activity yet. Actions and agent runs will appear here.
