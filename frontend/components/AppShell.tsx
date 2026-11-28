@@ -52,7 +52,6 @@ const INTELLIGENCE: NavEntry[] = [
   { href: "/analytics", label: "Analytics", icon: AnalyticsIcon },
   { href: "/anomalies", label: "Anomalies", icon: AnomalyIcon },
   { href: "/notifications", label: "Notifications", icon: NotificationsIcon },
-  { href: "/alerts", label: "Alerts", icon: AlertIcon },
   { href: "/feedback", label: "Feedback", icon: FeedbackIcon },
 ];
 
