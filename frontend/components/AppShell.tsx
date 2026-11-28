@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ReactElement, useEffect, useState } from "react";
+import { ReactElement, useCallback, useEffect, useState } from "react";
 
 import { API_BASE, Incident, SystemStatus, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -115,10 +115,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("incidentiq.sidebar") === "collapsed"; } catch { return false; }
+  });
   const [counts, setCounts] = useState<{ open: number; investigating: number } | null>(
     null,
   );
   const [sysStatus, setSysStatus] = useState<SystemStatus | null>(null);
+
+  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("incidentiq.sidebar", next ? "collapsed" : "expanded"); } catch {}
+      return next;
+    });
+  }, []);
+
+  // Close sidebar on route change.
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/signin");
@@ -188,12 +207,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="layout">
-      <aside className="sidebar">
+      {sidebarOpen && (
+        <div className="sidebar-overlay" onClick={closeSidebar} aria-hidden />
+      )}
+      <aside className={`sidebar${sidebarOpen ? " open" : ""}${collapsed ? " collapsed" : ""}`}>
         <div className="sidebar-brand">
           <span className="logo-badge" aria-hidden>
             <SearchIcon size={16} />
           </span>
           <span className="brand-name">IncidentIQ</span>
+          <button
+            className="sidebar-close"
+            onClick={closeSidebar}
+            aria-label="Close navigation"
+          >
+            <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
 
         <nav className="sidebar-nav" aria-label="Primary">
@@ -213,33 +245,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="sidebar-footer">
           <button className="nav-item" onClick={signOut} style={{ width: "100%", marginBottom: 12 }}>
+            <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
             <span className="nav-label">Sign out</span>
           </button>
-          <div className="cluster-name">
-            {sysStatus ? sysStatus.env : "—"}
+          <div className="cluster-info">
+            <div className="cluster-name">
+              {sysStatus ? sysStatus.env : "—"}
+            </div>
+            <div className="cluster-meta">
+              <span
+                className={
+                  sysStatus?.database === "ok" ? "dot live" : "dot"
+                }
+                style={
+                  sysStatus && sysStatus.database !== "ok"
+                    ? { background: "var(--danger)" }
+                    : undefined
+                }
+              />
+              <span>
+                {sysStatus
+                  ? `API ${sysStatus.api} · DB ${sysStatus.database} · v${sysStatus.version}`
+                  : "Connecting…"}
+              </span>
+            </div>
           </div>
-          <div className="cluster-meta">
-            <span
-              className={
-                sysStatus?.database === "ok" ? "dot live" : "dot"
+          <button
+            className="sidebar-toggle"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              {collapsed
+                ? <polyline points="9 18 15 12 9 6" />
+                : <polyline points="15 18 9 12 15 6" />
               }
-              style={
-                sysStatus && sysStatus.database !== "ok"
-                  ? { background: "var(--danger)" }
-                  : undefined
-              }
-            />
-            <span>
-              {sysStatus
-                ? `API ${sysStatus.api} · DB ${sysStatus.database} · v${sysStatus.version}`
-                : "Connecting…"}
-            </span>
-          </div>
+            </svg>
+            <span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span>
+          </button>
         </div>
       </aside>
 
       <div className="main">
         <header className="topbar">
+          <button
+            className="hamburger"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="Toggle navigation"
+          >
+            <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
           <div>
             <div className="breadcrumb">
               <Link href="/">IncidentIQ</Link> &nbsp;/&nbsp; {meta.section}
@@ -269,7 +332,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
               <div>
                 <div className="user-name">{user.name}</div>
-                <div className="user-role">{user.role}</div>
+                <div className="user-role">{user.job_title || user.role}</div>
               </div>
             </Link>
           </div>

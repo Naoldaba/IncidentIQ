@@ -231,11 +231,83 @@ a {
   box-shadow: 0 0 0 3px rgba(43, 138, 62, 0.18);
 }
 
+/* ------------------------------------------------------------------ *
+ * Collapsible sidebar
+ * ------------------------------------------------------------------ */
+
+.sidebar {
+  transition: width 0.2s ease, flex-basis 0.2s ease;
+}
+
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 10px;
+  margin-top: 8px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--rail-text);
+  font-size: 0.84rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+.sidebar-toggle:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+}
+.sidebar-toggle svg {
+  flex: 0 0 auto;
+}
+
+.sidebar.collapsed {
+  width: 60px;
+  flex: 0 0 60px;
+}
+
+.sidebar.collapsed .brand-name,
+.sidebar.collapsed .nav-section-label,
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .nav-badge,
+.sidebar.collapsed .cluster-info {
+  display: none;
+}
+
+.sidebar.collapsed .sidebar-brand {
+  justify-content: center;
+  padding: 18px 8px 14px;
+}
+
+.sidebar.collapsed .sidebar-nav {
+  padding: 6px 6px;
+}
+
+.sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 10px;
+}
+
+.sidebar.collapsed .nav-item svg {
+  margin: 0;
+}
+
+.sidebar.collapsed .sidebar-footer {
+  padding: 14px 8px;
+  align-items: center;
+}
+
+.sidebar.collapsed .sidebar-toggle {
+  justify-content: center;
+}
+
 .main {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  transition: margin-left 0.2s ease;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1659,13 +1731,114 @@ a {
 }
 
 /* ------------------------------------------------------------------ *
+ * Hamburger button (hidden on desktop)
+ * ------------------------------------------------------------------ */
+
+.hamburger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-2);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+/* Close button inside sidebar (hidden on desktop) */
+.sidebar-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--rail-text);
+  cursor: pointer;
+  margin-left: auto;
+}
+.sidebar-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+/* Overlay behind the open sidebar on mobile */
+.sidebar-overlay {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ *
  * Responsive
  * ------------------------------------------------------------------ */
 
 @media (max-width: 860px) {
-  .sidebar {
+  .hamburger {
+    display: flex;
+  }
+
+  .sidebar-close {
+    display: flex;
+  }
+
+  .sidebar-toggle {
     display: none;
   }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 100;
+    width: var(--rail-width);
+    flex: 0 0 var(--rail-width);
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+  }
+
+  /* On mobile, always show full-width sidebar (override collapsed) */
+  .sidebar.collapsed {
+    width: var(--rail-width);
+    flex: 0 0 var(--rail-width);
+  }
+  .sidebar.collapsed .brand-name,
+  .sidebar.collapsed .nav-section-label,
+  .sidebar.collapsed .nav-label,
+  .sidebar.collapsed .nav-badge,
+  .sidebar.collapsed .cluster-info {
+    display: revert;
+  }
+  .sidebar.collapsed .sidebar-brand {
+    justify-content: flex-start;
+    padding: 18px 18px 14px;
+  }
+  .sidebar.collapsed .sidebar-nav {
+    padding: 6px 12px;
+  }
+  .sidebar.collapsed .nav-item {
+    justify-content: flex-start;
+    padding: 8px 10px;
+  }
+  .sidebar.collapsed .sidebar-footer {
+    padding: 14px 18px;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(0, 0, 0, 0.5);
+  }
+
   .topbar,
   .content,
   .shell {
