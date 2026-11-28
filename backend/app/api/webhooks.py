@@ -22,6 +22,7 @@ import json
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from sqlalchemy import select
 
 from app.api.deps import DbSession
 from app.config import get_settings
@@ -33,11 +34,42 @@ from app.intake.normalize import (
 from app.intake.pipeline import ingest
 from app.intake.signatures import SIGNATURE_HEADERS, verify_signature
 from app.logging_config import get_logger
+from app.models.integration import Integration
 from app.models.workspace import Workspace
 from app.schemas.incident import IntakeResult
+from app.security.crypto import DecryptionError, decrypt_secret
 
 router = APIRouter(prefix="/api/webhooks", tags=["intake"])
 logger = get_logger("incidentiq.webhooks")
+
+
+def _resolve_sentry_secret(db: DbSession, workspace_id: uuid.UUID) -> str | None:
+    """Return the Sentry webhook secret for a workspace (Phase 9.5).
+
+    Priority: workspace Integration record > global env var > None.
+    """
+    row = db.scalars(
+        select(Integration).where(
+            Integration.workspace_id == workspace_id,
+            Integration.provider == "sentry",
+        )
+    ).first()
+    if row and row.encrypted_credential_reference:
+        try:
+            import json as _json
+            raw = decrypt_secret(row.encrypted_credential_reference)
+            try:
+                creds = _json.loads(raw)
+                ws = creds.get("webhook_secret", "")
+            except (ValueError, TypeError):
+                ws = raw
+            if ws:
+                return ws
+        except DecryptionError:
+            logger.warning("Could not decrypt Sentry credential for workspace %s.", workspace_id)
+
+    settings = get_settings()
+    return settings.sentry_webhook_secret or None
 
 
 def _extract_signature(request: Request) -> str | None:
@@ -75,9 +107,9 @@ async def sentry_webhook(
             status_code=status.HTTP_404_NOT_FOUND, detail="Unknown workspace."
         )
 
-    # Signature authentication (FR-18, §8.2). Enforced when a secret is set.
-    settings = get_settings()
-    secret = settings.sentry_webhook_secret
+    # Signature authentication (FR-18, §8.2). Try the workspace's Integration
+    # record first, then fall back to the global env var.
+    secret = _resolve_sentry_secret(db, workspace_id)
     if secret:
         provided = _extract_signature(request)
         if not verify_signature(secret, body, provided):
@@ -88,7 +120,7 @@ async def sentry_webhook(
             )
     else:
         logger.warning(
-            "Accepting unsigned Sentry webhook (ws=%s): no SENTRY_WEBHOOK_SECRET configured.",
+            "Accepting unsigned Sentry webhook (ws=%s): no webhook secret configured.",
             workspace_id,
         )
 

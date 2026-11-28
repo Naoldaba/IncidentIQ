@@ -29,6 +29,7 @@ from app.api import dependencies as dependencies_router
 from app.api import events as events_router
 from app.api import feedback as feedback_router
 from app.api import incidents as incidents_router
+from app.api import integrations as integrations_router
 from app.api import investigations as investigations_router
 from app.api import knowledge as knowledge_router
 from app.api import notes as notes_router
@@ -88,6 +89,7 @@ app.include_router(dependencies_router.router)
 app.include_router(webhooks_router.router)
 app.include_router(events_router.router)
 app.include_router(incidents_router.router)
+app.include_router(integrations_router.router)
 app.include_router(investigations_router.router)
 app.include_router(risk_router.router)
 app.include_router(knowledge_router.router)

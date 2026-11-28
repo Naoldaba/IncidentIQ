@@ -11,9 +11,13 @@ the action (FR-27, §12). Production-changing actions remain **prohibited**
 
 from __future__ import annotations
 
+import uuid
+
 import httpx
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.integrations.credentials import resolve_github_token
 from app.logging_config import get_logger
 
 logger = get_logger("incidentiq.github_issues")
@@ -27,21 +31,30 @@ def create_github_issue(
     title: str,
     body: str,
     labels: list[str] | None = None,
+    db: Session | None = None,
+    workspace_id: uuid.UUID | None = None,
 ) -> dict:
     """Create a GitHub issue on ``repo_full_name`` and return the API response.
 
-    Raises on failure so the caller can record the error. Uses the server-side
-    token from configuration; never exposes it to agents or the browser.
+    Raises on failure so the caller can record the error. Resolves the token
+    from the workspace Integration first, then falls back to the global env var.
+    Never exposes the token to agents or the browser (§8.2).
     """
-    settings = get_settings()
-    if not settings.github_configured:
+    token: str | None = None
+    if db is not None and workspace_id is not None:
+        token = resolve_github_token(db, workspace_id)
+    if not token:
+        settings = get_settings()
+        token = settings.github_token
+
+    if not token:
         raise RuntimeError(
             "GitHub token is not configured; cannot create issues. "
-            "Set GITHUB_TOKEN to enable issue creation (§8.1)."
+            "Set GITHUB_TOKEN or configure the GitHub integration (§8.1)."
         )
 
     headers = {
-        "Authorization": f"Bearer {settings.github_token}",
+        "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "IncidentIQ",

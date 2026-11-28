@@ -29,6 +29,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.integrations.credentials import resolve_github_token
 from app.integrations.github import (
     FixtureGitHubClient,
     GitHubClient,
@@ -64,24 +65,28 @@ class RepoRetrievalPlan:
     available: bool
     mode: str
     reason: str
+    token: str | None = None
 
 
-def _github_client(mode: str) -> GitHubClient | None:
-    settings = get_settings()
-    if mode == MODE_LIVE and settings.github_token:
-        return HttpGitHubClient(settings.github_token)
+def _github_client(mode: str, token: str | None = None) -> GitHubClient | None:
+    if mode == MODE_LIVE and token:
+        return HttpGitHubClient(token)
     if mode == MODE_FIXTURE and _FIXTURES_GITHUB_DIR.exists():
         return FixtureGitHubClient(_FIXTURES_GITHUB_DIR)
     return None
 
 
 def resolve_repo_retrieval(
-    repo_full_name: str | None, context: InvestigationContext
+    repo_full_name: str | None,
+    context: InvestigationContext,
+    *,
+    github_token: str | None = None,
 ) -> RepoRetrievalPlan:
     """Decide if repository retrieval is available for the incident (FR-10, §6.7).
 
     Pure/deterministic given the context's policy. The tool policy decides the live
     path; a fixtures fallback keeps the demo working outside production (§8.1).
+    ``github_token`` is resolved from the workspace Integration by the caller.
     """
     if not repo_full_name:
         return RepoRetrievalPlan(
@@ -90,12 +95,12 @@ def resolve_repo_retrieval(
 
     settings = get_settings()
     decision = evaluate_tool_request(GITHUB_TOOL, context.policy)
-    if decision.allowed and settings.github_token:
+    if decision.allowed and github_token:
         return RepoRetrievalPlan(
-            True, MODE_LIVE, f"GitHub connected; retrieving changes for {repo_full_name}."
+            True, MODE_LIVE, f"GitHub connected; retrieving changes for {repo_full_name}.",
+            token=github_token,
         )
 
-    # Demo fallback: representative fixtures, outside production only (§8.1).
     if not settings.is_production and _FIXTURES_GITHUB_DIR.exists():
         return RepoRetrievalPlan(
             True,
@@ -108,7 +113,7 @@ def resolve_repo_retrieval(
 
 # Overridable seam so tests can inject a deterministic client without network I/O.
 def _client_for(plan: RepoRetrievalPlan) -> GitHubClient | None:
-    return _github_client(plan.mode)
+    return _github_client(plan.mode, plan.token)
 
 
 def fetch_repo_changes(
@@ -121,7 +126,8 @@ def fetch_repo_changes(
     Returns the (possibly) augmented context; on any failure it returns the context
     unchanged so the agent can still report honestly (NFR-03).
     """
-    plan = resolve_repo_retrieval(context.repo_full_name, context)
+    token = resolve_github_token(db, task.workspace_id)
+    plan = resolve_repo_retrieval(context.repo_full_name, context, github_token=token)
     if not plan.available:
         record_audit(
             db,

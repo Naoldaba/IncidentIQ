@@ -54,7 +54,10 @@ def _execute_github_issue(db: Session, action: ActionLog) -> ActionLog:
         )
 
     try:
-        result = create_github_issue(repo, title=title, body=body)
+        result = create_github_issue(
+            repo, title=title, body=body,
+            db=db, workspace_id=action.workspace_id,
+        )
         return record_execution_result(
             db, action,
             success=True,

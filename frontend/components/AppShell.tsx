@@ -17,6 +17,7 @@ import {
   BellIcon,
   FeedbackIcon,
   IncidentsIcon,
+  IntegrationsIcon,
   InvestigationsIcon,
   KnowledgeIcon,
   NotificationsIcon,
@@ -55,6 +56,10 @@ const INTELLIGENCE: NavEntry[] = [
   { href: "/feedback", label: "Feedback", icon: FeedbackIcon },
 ];
 
+const SETTINGS: NavEntry[] = [
+  { href: "/settings/integrations", label: "Integrations", icon: IntegrationsIcon },
+];
+
 // Route → top-bar breadcrumb section + title. Detail routes fall back to a
 // generic title; the specific entity name is shown in the page content.
 function routeMeta(pathname: string): { section: string; title: string } {
@@ -85,6 +90,8 @@ function routeMeta(pathname: string): { section: string; title: string } {
     return { section: "Alerts", title: "Alert Signals" };
   if (pathname.startsWith("/feedback"))
     return { section: "Feedback", title: "Feedback & Resolution" };
+  if (pathname.startsWith("/settings/integrations"))
+    return { section: "Settings", title: "Integration Settings" };
   if (pathname.startsWith("/profile"))
     return { section: "Profile", title: "Profile Settings" };
   return { section: "Overview", title: "Operations Overview" };
@@ -197,6 +204,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="nav-section">
             <div className="nav-section-label">Intelligence</div>
             {renderNav(INTELLIGENCE)}
+          </div>
+          <div className="nav-section">
+            <div className="nav-section-label">Settings</div>
+            {renderNav(SETTINGS)}
           </div>
         </nav>
 

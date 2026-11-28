@@ -698,6 +698,38 @@ export type ReliabilityOverview = {
   investigation_rate: number | null;
 };
 
+// ---- Integration settings ----
+
+export type IntegrationRecord = {
+  id: string;
+  workspace_id: string;
+  provider: string;
+  connected_account: string | null;
+  permission_scope: string | null;
+  connection_status: string;
+  has_credential: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IntegrationTestResult = {
+  success: boolean;
+  message: string;
+  details: Record<string, unknown> | null;
+};
+
+export type WebhookUrlInfo = {
+  webhook_url: string;
+  workspace_id: string;
+};
+
+export const INTEGRATION_PROVIDERS = [
+  "sentry",
+  "github",
+  "slack",
+  "smtp",
+] as const;
+
 export const ANOMALY_STATUSES = [
   "detected",
   "promoted",
