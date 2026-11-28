@@ -6,6 +6,7 @@ import {
   ApiError,
   IntegrationRecord,
   IntegrationTestResult,
+  Service,
   WebhookUrlInfo,
   apiFetch,
 } from "../../../lib/api";
@@ -78,21 +79,14 @@ const PROVIDERS: ProviderConfig[] = [
     provider: "github",
     label: "GitHub",
     description:
-      "Connect a repository to retrieve commits, PRs, and changed files for incident investigations.",
+      "Connect your GitHub account to retrieve commits, PRs, and changed files for incident investigations. Repositories are configured per service on the Services page.",
     fields: [
       {
         key: "credential",
         label: "Personal Access Token",
         type: "credential",
         placeholder: "github_pat_... or ghp_...",
-        help: "GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens",
-      },
-      {
-        key: "connected_account",
-        label: "Repository",
-        type: "text",
-        placeholder: "owner/repo",
-        help: "The repository to monitor (e.g. myorg/my-service)",
+        help: "GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens. Grant access to all repos you want to monitor.",
       },
     ],
   },
@@ -170,12 +164,14 @@ function ProviderCard({
   webhookUrl,
   token,
   onSaved,
+  connectedRepos,
 }: {
   config: ProviderConfig;
   integration: IntegrationRecord | null;
   webhookUrl: string | null;
   token: string;
   onSaved: () => void;
+  connectedRepos?: { name: string; repo: string }[];
 }) {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -451,6 +447,78 @@ function ProviderCard({
           </div>
         ))}
 
+        {config.provider === "github" && integration?.connected_account && (
+          <div
+            style={{
+              padding: "10px 14px",
+              borderRadius: 6,
+              marginBottom: 12,
+              fontSize: 13,
+              background: "var(--panel-2)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <strong>Connected as:</strong> {integration.connected_account}
+          </div>
+        )}
+
+        {config.provider === "github" && connectedRepos && connectedRepos.length > 0 && (
+          <div
+            style={{
+              padding: "10px 14px",
+              borderRadius: 6,
+              marginBottom: 12,
+              fontSize: 13,
+              background: "var(--panel-2)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <strong>Connected repositories</strong>
+            <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>
+              via Services
+            </span>
+            <div style={{ marginTop: 8 }}>
+              {connectedRepos.map((r) => (
+                <div
+                  key={r.name}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "4px 0",
+                    borderBottom: "1px solid var(--border)",
+                  }}
+                >
+                  <span>
+                    <code style={{ fontSize: 12 }}>{r.repo}</code>
+                  </span>
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {r.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+              Manage repositories in{" "}
+              <a href="/services" style={{ color: "var(--accent)" }}>
+                Services
+              </a>
+            </p>
+          </div>
+        )}
+
+        {config.provider === "github" && integration && (!connectedRepos || connectedRepos.length === 0) && (
+          <p
+            className="muted"
+            style={{ fontSize: 12, marginBottom: 12 }}
+          >
+            No services have a repository mapped yet.{" "}
+            <a href="/services" style={{ color: "var(--accent)" }}>
+              Configure repos per service →
+            </a>
+          </p>
+        )}
+
         {error && (
           <p style={{ color: "var(--danger)", fontSize: 13, marginBottom: 12 }}>
             {error}
@@ -549,19 +617,22 @@ function IntegrationSettingsContent() {
   const { token } = useAuth();
   const [integrations, setIntegrations] = useState<IntegrationRecord[]>([]);
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
+  const [services, setServices] = useState<Service[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [list, wh] = await Promise.all([
+      const [list, wh, svc] = await Promise.all([
         apiFetch<IntegrationRecord[]>("/api/integrations", { token }),
         apiFetch<WebhookUrlInfo>("/api/integrations/sentry/webhook-url", {
           token,
         }),
+        apiFetch<Service[]>("/api/services", { token }),
       ]);
       setIntegrations(list);
       setWebhookUrl(wh.webhook_url);
+      setServices(svc);
       setError(null);
     } catch (err) {
       setError(
@@ -577,6 +648,10 @@ function IntegrationSettingsContent() {
   function findIntegration(provider: string): IntegrationRecord | null {
     return integrations.find((i) => i.provider === provider) ?? null;
   }
+
+  const connectedRepos = services
+    .filter((s) => s.repo_full_name)
+    .map((s) => ({ name: s.name, repo: s.repo_full_name! }));
 
   return (
     <>
@@ -609,6 +684,7 @@ function IntegrationSettingsContent() {
           webhookUrl={cfg.provider === "sentry" ? webhookUrl : null}
           token={token!}
           onSaved={reload}
+          connectedRepos={cfg.provider === "github" ? connectedRepos : undefined}
         />
       ))}
     </>

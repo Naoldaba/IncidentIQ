@@ -73,6 +73,8 @@ function ProfileContent() {
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [customJobTitle, setCustomJobTitle] = useState("");
   const [nameMsg, setNameMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [nameBusy, setNameBusy] = useState(false);
 
@@ -82,11 +84,28 @@ function ProfileContent() {
   const [pwMsg, setPwMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
 
+  const JOB_TITLE_OPTIONS = [
+    "Site Reliability Engineer",
+    "Software Engineer",
+    "DevOps Engineer",
+    "Engineering Manager",
+    "Platform Engineer",
+    "Security Engineer",
+  ];
+
   useEffect(() => {
     if (user) {
       const parts = user.name.trim().split(/\s+/);
       setFirstName(parts[0] ?? "");
       setLastName(parts.slice(1).join(" "));
+      const title = user.job_title ?? "";
+      if (!title || JOB_TITLE_OPTIONS.includes(title)) {
+        setJobTitle(title);
+        setCustomJobTitle("");
+      } else {
+        setJobTitle("Other");
+        setCustomJobTitle(title);
+      }
     }
   }, [user]);
 
@@ -94,14 +113,16 @@ function ProfileContent() {
     e.preventDefault();
     if (!token || !firstName.trim()) return;
     const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
+    const finalTitle = jobTitle === "Other" ? customJobTitle.trim() : jobTitle;
     setNameBusy(true);
     setNameMsg(null);
     try {
       await apiFetch<AuthUser>("/api/auth/me", {
         method: "PATCH",
         token,
-        body: { name: fullName },
+        body: { name: fullName, job_title: finalTitle || null },
       });
+      await refreshUser();
       setNameMsg({ text: "Profile updated successfully.", ok: true });
     } catch (err) {
       setNameMsg({
@@ -216,7 +237,7 @@ function ProfileContent() {
             {fullName}
           </div>
           <div style={{ fontSize: "0.84rem", color: "var(--muted)", textAlign: "center" }}>
-            {user.role}
+            {user.job_title || user.role}
           </div>
 
           {/* Role pills */}
@@ -224,6 +245,11 @@ function ProfileContent() {
             <span className="pill ok" style={{ fontSize: "0.68rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               {user.role}
             </span>
+            {user.job_title && (
+              <span className="pill" style={{ fontSize: "0.68rem" }}>
+                {user.job_title}
+              </span>
+            )}
           </div>
 
           {/* Photo upload */}
@@ -327,13 +353,39 @@ function ProfileContent() {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                 <label className="field">
                   <span>Role / Title</span>
-                  <input type="text" value={user.role} disabled />
+                  <select
+                    value={jobTitle}
+                    onChange={(e) => {
+                      setJobTitle(e.target.value);
+                      if (e.target.value !== "Other") setCustomJobTitle("");
+                    }}
+                    style={{ width: "100%" }}
+                  >
+                    <option value="">— select your role —</option>
+                    {JOB_TITLE_OPTIONS.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                    <option value="Other">Other</option>
+                  </select>
                 </label>
                 <label className="field">
                   <span>Work email</span>
                   <input type="email" value={user.email} disabled />
                 </label>
               </div>
+              {jobTitle === "Other" && (
+                <div style={{ marginBottom: 14 }}>
+                  <label className="field">
+                    <span>Specify your role</span>
+                    <input
+                      value={customJobTitle}
+                      onChange={(e) => setCustomJobTitle(e.target.value)}
+                      placeholder="e.g. Data Engineer"
+                      maxLength={100}
+                    />
+                  </label>
+                </div>
+              )}
 
               {nameMsg && (
                 <div style={{ color: nameMsg.ok ? "var(--ok)" : "var(--danger)", fontSize: "0.84rem", marginBottom: 10 }}>

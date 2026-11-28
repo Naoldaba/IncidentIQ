@@ -30,6 +30,7 @@ type AuthState = {
     password: string,
     name: string,
     workspaceName: string,
+    jobTitle?: string,
   ) => Promise<void>;
   signOut: () => void;
   refreshUser: () => Promise<void>;
@@ -101,10 +102,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string,
       name: string,
       workspaceName: string,
+      jobTitle?: string,
     ) => {
+      const body: Record<string, string> = { email, password, name, workspace_name: workspaceName };
+      if (jobTitle) body.job_title = jobTitle;
       const res = await apiFetch<TokenResponse>("/api/auth/register", {
         method: "POST",
-        body: { email, password, name, workspace_name: workspaceName },
+        body,
       });
       await applyToken(res.access_token);
     },

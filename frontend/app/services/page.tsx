@@ -7,6 +7,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   ApiError,
+  GitHubRepo,
+  IntegrationRecord,
+  RepoAccessCheck,
   Service,
   ServiceDependency,
   apiFetch,
@@ -39,17 +42,32 @@ function ServicesContent() {
   const [services, setServices] = useState<Service[]>([]);
   const [dependencies, setDependencies] = useState<ServiceDependency[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [githubRepos, setGithubRepos] = useState<GitHubRepo[]>([]);
+  const [githubConnected, setGithubConnected] = useState(false);
 
   const reload = useCallback(async () => {
     if (!token) return;
     try {
-      const [svc, deps] = await Promise.all([
+      const [svc, deps, integrations] = await Promise.all([
         apiFetch<Service[]>("/api/services", { token }),
         apiFetch<ServiceDependency[]>("/api/dependencies", { token }),
+        apiFetch<IntegrationRecord[]>("/api/integrations", { token }),
       ]);
       setServices(svc);
       setDependencies(deps);
       setLoadError(null);
+
+      const gh = integrations.find(
+        (i) => i.provider === "github" && i.connection_status === "connected",
+      );
+      setGithubConnected(!!gh);
+      if (gh) {
+        apiFetch<GitHubRepo[]>("/api/integrations/github/repos", { token })
+          .then(setGithubRepos)
+          .catch(() => setGithubRepos([]));
+      } else {
+        setGithubRepos([]);
+      }
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "Failed to load.");
     }
@@ -59,6 +77,11 @@ function ServicesContent() {
     reload();
   }, [reload]);
 
+  const repoNameSet = useMemo(
+    () => new Set(githubRepos.map((r) => r.full_name)),
+    [githubRepos],
+  );
+
   return (
     <>
       <p className="sub">
@@ -67,8 +90,19 @@ function ServicesContent() {
 
       {loadError && <div className="alert">{loadError}</div>}
 
-      <ServiceEditor token={token} onSaved={reload} />
-      <ServiceList services={services} token={token} onChanged={reload} />
+      <ServiceEditor
+        token={token}
+        onSaved={reload}
+        githubRepos={githubRepos}
+        githubConnected={githubConnected}
+      />
+      <ServiceList
+        services={services}
+        token={token}
+        onChanged={reload}
+        githubConnected={githubConnected}
+        accessibleRepos={repoNameSet}
+      />
       <DependencyEditor
         services={services}
         dependencies={dependencies}
@@ -82,9 +116,13 @@ function ServicesContent() {
 function ServiceEditor({
   token,
   onSaved,
+  githubRepos,
+  githubConnected,
 }: {
   token: string | null;
   onSaved: () => void;
+  githubRepos: GitHubRepo[];
+  githubConnected: boolean;
 }) {
   const [form, setForm] = useState<ServiceForm>(EMPTY_FORM);
   const [error, setError] = useState<string | null>(null);
@@ -154,10 +192,33 @@ function ServiceEditor({
         <label className="field">
           <span>Repository (owner/repo, optional)</span>
           <input
+            list="repo-suggestions"
             value={form.repo_full_name}
             onChange={(e) => set("repo_full_name", e.target.value)}
-            placeholder="acme/checkout"
+            placeholder={
+              githubConnected
+                ? "Select or type owner/repo"
+                : "acme/checkout"
+            }
           />
+          {githubRepos.length > 0 && (
+            <datalist id="repo-suggestions">
+              {githubRepos.map((r) => (
+                <option key={r.full_name} value={r.full_name}>
+                  {r.description ? `${r.full_name} — ${r.description}` : r.full_name}
+                </option>
+              ))}
+            </datalist>
+          )}
+          {!githubConnected && (
+            <span className="muted" style={{ fontSize: 11 }}>
+              Connect GitHub in{" "}
+              <a href="/settings/integrations" style={{ color: "var(--accent)" }}>
+                Integration Settings
+              </a>{" "}
+              for a repo picker.
+            </span>
+          )}
         </label>
         <label className="field">
           <span>Repository URL (optional)</span>
@@ -192,14 +253,74 @@ function ServiceEditor({
   );
 }
 
+function RepoStatus({
+  repoName,
+  githubConnected,
+  accessibleRepos,
+}: {
+  repoName: string | null;
+  githubConnected: boolean;
+  accessibleRepos: Set<string>;
+}) {
+  if (!repoName) return <span className="muted">—</span>;
+
+  if (!githubConnected) {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        {repoName}
+        <span
+          className="pill sm"
+          title="GitHub not connected — cannot verify access"
+        >
+          unverified
+        </span>
+      </span>
+    );
+  }
+
+  const accessible = accessibleRepos.has(repoName);
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      {repoName}
+      {accessible ? (
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            background: "var(--ok)",
+            flexShrink: 0,
+          }}
+          title="Token has access to this repo"
+        />
+      ) : (
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            background: "var(--warn)",
+            flexShrink: 0,
+          }}
+          title="Token may not have access to this repo"
+        />
+      )}
+    </span>
+  );
+}
+
 function ServiceList({
   services,
   token,
   onChanged,
+  githubConnected,
+  accessibleRepos,
 }: {
   services: Service[];
   token: string | null;
   onChanged: () => void;
+  githubConnected: boolean;
+  accessibleRepos: Set<string>;
 }) {
   async function remove(id: string) {
     if (!token) return;
@@ -246,7 +367,13 @@ function ServiceList({
               <td>
                 <span className="pill">{s.environment}</span>
               </td>
-              <td>{s.repo_full_name ?? <span className="muted">—</span>}</td>
+              <td>
+                <RepoStatus
+                  repoName={s.repo_full_name ?? null}
+                  githubConnected={githubConnected}
+                  accessibleRepos={accessibleRepos}
+                />
+              </td>
               <td>
                 {s.criticality ? (
                   <span className={`pill crit-${s.criticality}`}>

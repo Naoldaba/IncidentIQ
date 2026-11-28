@@ -39,6 +39,15 @@ router = APIRouter(prefix="/api/integrations", tags=["integrations"])
 logger = get_logger("incidentiq.integrations")
 
 _HTTP_TIMEOUT = 10.0
+_GITHUB_REPOS_PER_PAGE = 100
+
+
+def _github_headers(token: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "IncidentIQ",
+    }
 
 
 def _to_out(row: Integration) -> IntegrationOut:
@@ -221,6 +230,10 @@ def test_integration(
     result = _test_provider(row.provider, cred_raw, row.connected_account)
 
     row.connection_status = STATUS_CONNECTED if result.success else STATUS_ERROR
+    if result.success and row.provider == "github" and result.details:
+        login = result.details.get("login")
+        if login:
+            row.connected_account = str(login)
     record_audit(
         db,
         workspace_id=current_user.workspace_id,
@@ -256,11 +269,7 @@ def _test_github(token: str) -> IntegrationTestResult:
     try:
         resp = httpx.get(
             "https://api.github.com/user",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "IncidentIQ",
-            },
+            headers=_github_headers(token),
             timeout=_HTTP_TIMEOUT,
         )
     except httpx.HTTPError as exc:
@@ -341,6 +350,117 @@ def _test_slack(credential: str) -> IntegrationTestResult:
             )
         return IntegrationTestResult(success=False, message=data.get("error", "Slack auth failed."))
     return IntegrationTestResult(success=False, message=f"Slack returned {resp.status_code}.")
+
+
+# -- GitHub: list accessible repos -------------------------------------------
+
+def _resolve_github_token_for_workspace(db: DbSession, user: CurrentUser) -> str:
+    """Return the decrypted GitHub token for the user's workspace, or raise 404."""
+    row = db.scalars(
+        select(Integration).where(
+            Integration.workspace_id == user.workspace_id,
+            Integration.provider == "github",
+        )
+    ).first()
+    if not row or not row.encrypted_credential_reference:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No GitHub integration configured. Add a token in Integration Settings.",
+        )
+    try:
+        return decrypt_secret(row.encrypted_credential_reference)
+    except DecryptionError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Stored GitHub credential could not be decrypted.",
+        )
+
+
+@router.get("/github/repos")
+def list_github_repos(current_user: CurrentUser, db: DbSession) -> list[dict]:
+    """List repositories the workspace's GitHub token can access."""
+    token = _resolve_github_token_for_workspace(db, current_user)
+
+    all_repos: list[dict] = []
+    page = 1
+    while True:
+        try:
+            resp = httpx.get(
+                "https://api.github.com/user/repos",
+                headers=_github_headers(token),
+                params={
+                    "per_page": _GITHUB_REPOS_PER_PAGE,
+                    "page": page,
+                    "sort": "full_name",
+                    "affiliation": "owner,collaborator,organization_member",
+                },
+                timeout=_HTTP_TIMEOUT,
+            )
+        except httpx.HTTPError as exc:
+            if all_repos:
+                break
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"GitHub API error: {exc}",
+            )
+
+        if resp.status_code == 401:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="GitHub token is invalid or expired.",
+            )
+        if resp.status_code != 200:
+            break
+
+        batch = resp.json()
+        if not batch:
+            break
+
+        for repo in batch:
+            all_repos.append({
+                "full_name": repo["full_name"],
+                "private": repo.get("private", False),
+                "default_branch": repo.get("default_branch", "main"),
+                "description": repo.get("description"),
+            })
+
+        if len(batch) < _GITHUB_REPOS_PER_PAGE:
+            break
+        page += 1
+        if page > 10:
+            break
+
+    return all_repos
+
+
+@router.get("/github/repos/{owner}/{repo}/check")
+def check_github_repo_access(
+    owner: str, repo: str, current_user: CurrentUser, db: DbSession
+) -> dict:
+    """Check if the workspace's GitHub token can access a specific repo."""
+    token = _resolve_github_token_for_workspace(db, current_user)
+    try:
+        resp = httpx.get(
+            f"https://api.github.com/repos/{owner}/{repo}",
+            headers=_github_headers(token),
+            timeout=_HTTP_TIMEOUT,
+        )
+    except httpx.HTTPError:
+        return {"accessible": False, "reason": "Connection failed"}
+
+    if resp.status_code == 200:
+        data = resp.json()
+        return {
+            "accessible": True,
+            "full_name": data["full_name"],
+            "private": data.get("private", False),
+            "default_branch": data.get("default_branch", "main"),
+        }
+    if resp.status_code == 404:
+        return {"accessible": False, "reason": "Repository not found or not accessible"}
+    if resp.status_code == 401:
+        return {"accessible": False, "reason": "Token is invalid or expired"}
+    return {"accessible": False, "reason": f"GitHub returned {resp.status_code}"}
 
 
 # -- Webhook URL helper ------------------------------------------------------

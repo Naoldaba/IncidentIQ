@@ -84,6 +84,7 @@ export type AuthUser = {
   email: string;
   name: string;
   role: string;
+  job_title: string | null;
   avatar_url: string | null;
   created_at: string;
 };
@@ -721,6 +722,21 @@ export type IntegrationTestResult = {
 export type WebhookUrlInfo = {
   webhook_url: string;
   workspace_id: string;
+};
+
+export type GitHubRepo = {
+  full_name: string;
+  private: boolean;
+  default_branch: string;
+  description: string | null;
+};
+
+export type RepoAccessCheck = {
+  accessible: boolean;
+  full_name?: string;
+  private?: boolean;
+  default_branch?: string;
+  reason?: string;
 };
 
 export const INTEGRATION_PROVIDERS = [

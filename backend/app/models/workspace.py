@@ -54,6 +54,7 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default=ROLE_MEMBER)
+    job_title: Mapped[str | None] = mapped_column(String(100), nullable=True, default=None)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)
 
     workspace: Mapped["Workspace"] = relationship(back_populates="users")

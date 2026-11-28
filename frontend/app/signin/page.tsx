@@ -38,6 +38,8 @@ export default function SignInPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [customJobTitle, setCustomJobTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -54,7 +56,8 @@ export default function SignInPage() {
       if (mode === "signin") {
         await signIn(email.trim(), password);
       } else {
-        await signUp(email.trim(), password, name.trim(), workspaceName.trim());
+        const finalTitle = jobTitle === "Other" ? customJobTitle.trim() : jobTitle;
+        await signUp(email.trim(), password, name.trim(), workspaceName.trim(), finalTitle || undefined);
       }
       router.replace("/");
     } catch (err) {
@@ -150,6 +153,37 @@ export default function SignInPage() {
                     placeholder="Acme SRE"
                   />
                 </label>
+                <label className="field">
+                  <span>Your role</span>
+                  <select
+                    value={jobTitle}
+                    onChange={(e) => {
+                      setJobTitle(e.target.value);
+                      if (e.target.value !== "Other") setCustomJobTitle("");
+                    }}
+                    style={{ width: "100%" }}
+                  >
+                    <option value="">— select your role —</option>
+                    <option value="Site Reliability Engineer">Site Reliability Engineer</option>
+                    <option value="Software Engineer">Software Engineer</option>
+                    <option value="DevOps Engineer">DevOps Engineer</option>
+                    <option value="Engineering Manager">Engineering Manager</option>
+                    <option value="Platform Engineer">Platform Engineer</option>
+                    <option value="Security Engineer">Security Engineer</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+                {jobTitle === "Other" && (
+                  <label className="field">
+                    <span>Specify your role</span>
+                    <input
+                      value={customJobTitle}
+                      onChange={(e) => setCustomJobTitle(e.target.value)}
+                      placeholder="e.g. Data Engineer"
+                      maxLength={100}
+                    />
+                  </label>
+                )}
               </>
             )}
             <label className="field">

@@ -19,6 +19,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=72)
     name: str = Field(min_length=1, max_length=200)
     workspace_name: str = Field(min_length=1, max_length=200)
+    job_title: str | None = Field(default=None, max_length=100)
 
 
 class LoginRequest(BaseModel):
@@ -33,7 +34,8 @@ class TokenResponse(BaseModel):
 
 
 class ProfileUpdateRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    job_title: str | None = Field(default=None, max_length=100)
 
 
 class PasswordChangeRequest(BaseModel):
@@ -49,5 +51,6 @@ class UserResponse(BaseModel):
     email: EmailStr
     name: str
     role: str
+    job_title: str | None = None
     avatar_url: str | None = None
     created_at: datetime

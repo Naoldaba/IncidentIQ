@@ -67,6 +67,7 @@ def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
         hashed_password=hash_password(payload.password),
         name=payload.name.strip(),
         role=ROLE_OWNER,
+        job_title=payload.job_title.strip() if payload.job_title else None,
     )
     db.add(workspace)
     db.add(user)
@@ -105,7 +106,10 @@ def me(current_user: CurrentUser) -> User:
 def update_profile(
     payload: ProfileUpdateRequest, current_user: CurrentUser, db: DbSession
 ) -> User:
-    current_user.name = payload.name.strip()
+    if payload.name is not None:
+        current_user.name = payload.name.strip()
+    if payload.job_title is not None:
+        current_user.job_title = payload.job_title.strip() or None
     db.commit()
     db.refresh(current_user)
     logger.info("User %s updated profile.", current_user.id)
