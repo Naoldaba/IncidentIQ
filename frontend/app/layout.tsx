@@ -5,6 +5,7 @@ import { AuthProvider } from "../lib/auth";
 export const metadata: Metadata = {
   title: "IncidentIQ",
   description: "Autonomous incident intelligence platform",
+  icons: { icon: "/favicon.svg" },
 };
 
 export default function RootLayout({
