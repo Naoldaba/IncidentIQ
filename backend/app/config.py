@@ -56,12 +56,13 @@ class Settings(BaseSettings):
         """Normalize the DATABASE_URL dialect for SQLAlchemy.
 
         Render and other providers use ``postgres://`` which SQLAlchemy does not
-        recognize — it needs ``postgresql://``. Also ensure the psycopg driver
-        suffix is present for local compatibility.
+        recognize — it needs ``postgresql://``.
         """
         url = self.database_url
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://"):]
+        if url.startswith("postgresql+psycopg://") and self.is_production:
+            url = "postgresql://" + url[len("postgresql+psycopg://"):]
         return url
 
     # --- Worker -------------------------------------------------------------
