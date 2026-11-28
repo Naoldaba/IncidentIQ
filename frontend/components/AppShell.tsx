@@ -8,7 +8,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ReactElement, useCallback, useEffect, useState } from "react";
 
-import { API_BASE, Incident, SystemStatus, apiFetch } from "../lib/api";
+import { API_BASE, Incident, apiFetch } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   AlertIcon,
@@ -122,7 +122,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [counts, setCounts] = useState<{ open: number; investigating: number } | null>(
     null,
   );
-  const [sysStatus, setSysStatus] = useState<SystemStatus | null>(null);
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
@@ -156,9 +155,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setCounts({ open, investigating });
       })
       .catch(() => setCounts(null));
-    apiFetch<SystemStatus>("/api/status", { token })
-      .then(setSysStatus)
-      .catch(() => {});
   }, [token]);
 
   if (loading) {
@@ -252,28 +248,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </svg>
             <span className="nav-label">Sign out</span>
           </button>
-          <div className="cluster-info">
-            <div className="cluster-name">
-              {sysStatus ? sysStatus.env : "—"}
-            </div>
-            <div className="cluster-meta">
-              <span
-                className={
-                  sysStatus?.database === "ok" ? "dot live" : "dot"
-                }
-                style={
-                  sysStatus && sysStatus.database !== "ok"
-                    ? { background: "var(--danger)" }
-                    : undefined
-                }
-              />
-              <span>
-                {sysStatus
-                  ? `API ${sysStatus.api} · DB ${sysStatus.database} · v${sysStatus.version}`
-                  : "Connecting…"}
-              </span>
-            </div>
-          </div>
           <button
             className="sidebar-toggle"
             onClick={toggleCollapsed}
