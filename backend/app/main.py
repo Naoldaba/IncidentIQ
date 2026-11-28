@@ -62,7 +62,32 @@ async def lifespan(_: FastAPI):
         settings.app_env,
         ", ".join(configured) if configured else "none (mock/manual mode)",
     )
+
+    import os
+    import threading
+    from app.worker import _poll_once, _resolve_worker_id
+
+    _worker_stop = threading.Event()
+
+    def _worker_loop():
+        worker_id = _resolve_worker_id()
+        interval = settings.worker_poll_interval_seconds
+        logger.info("Embedded worker started (id=%s).", worker_id)
+        while not _worker_stop.is_set():
+            try:
+                _poll_once(worker_id)
+            except Exception:
+                logger.exception("Worker poll cycle failed; will retry.")
+            _worker_stop.wait(interval)
+        logger.info("Embedded worker stopped.")
+
+    if os.environ.get("DISABLE_EMBEDDED_WORKER") != "1":
+        t = threading.Thread(target=_worker_loop, daemon=True)
+        t.start()
+
     yield
+
+    _worker_stop.set()
     logger.info("IncidentIQ API shutting down.")
 
 
