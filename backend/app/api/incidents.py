@@ -14,11 +14,15 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
+from sqlalchemy.orm import Session
+
 from app.api.deps import CurrentUser, DbSession
 from app.incidents.lifecycle import InvalidTransition, apply_transition
 from app.knowledge.service import create_from_incident, get_latest_investigation, get_record_for_incident
 from app.logging_config import get_logger
+from app.models.audit import AuditEvent
 from app.models.incident import Incident, TERMINAL_STATUSES
+from app.models.investigation import Investigation
 from app.models.workspace import User
 from app.schemas.event import EventResponse
 from app.schemas.incident import (
@@ -77,33 +81,101 @@ def list_incidents(
     return list(db.scalars(stmt))
 
 
-def _build_timeline(incident: Incident) -> list[TimelineEntry]:
-    """Derive a simple timeline from the incident's events (SRS §10).
+_MILESTONE_OPS = frozenset({
+    "investigation.created",
+    "investigation.planned",
+    "investigation.delegated",
+    "investigation.finalized",
+    "agent.task.succeeded",
+    "agent.task.failed",
+    "agent.task.skipped",
+    "agent.task.retry",
+    "agent.task.rejected",
+    "risk.calculated",
+    "tool.request.executed",
+})
 
-    Phase 2 timeline = creation + one entry per event, ordered by occurrence.
-    Status-change history enters the timeline once the audit trail lands in
-    Phase 3 (FR-34).
+_OP_TITLES: dict[str, str] = {
+    "investigation.created": "Investigation queued",
+    "investigation.planned": "Investigation plan ready",
+    "investigation.delegated": "Agent task delegated",
+    "investigation.finalized": "Investigation finalized",
+    "agent.task.succeeded": "Agent completed",
+    "agent.task.failed": "Agent failed",
+    "agent.task.skipped": "Agent skipped",
+    "agent.task.retry": "Agent retrying",
+    "agent.task.rejected": "Agent output rejected",
+    "risk.calculated": "Risk score updated",
+    "tool.request.executed": "Tool executed",
+}
+
+
+def _build_timeline(db: Session, incident: Incident) -> list[TimelineEntry]:
+    """Build a timeline from investigation milestones (FR-34, §10).
+
+    Shows the incident lifecycle: creation, investigation milestones from
+    the audit trail, and the final outcome. Individual events are shown
+    separately in the Events section.
     """
     entries: list[TimelineEntry] = [
         TimelineEntry(
             kind="incident_created",
             timestamp=incident.first_seen_at,
             title=f"Incident opened — {incident.title}",
-            detail=f"Severity {incident.severity}, status {incident.status}.",
+            detail=f"Severity {incident.severity}.",
             source=incident.origin,
         )
     ]
-    for event in sorted(incident.events, key=lambda e: e.occurred_at):
-        detail = event.error_message or event.culprit or event.error_type
+
+    inv_ids = db.scalars(
+        select(Investigation.id).where(Investigation.incident_id == incident.id)
+    ).all()
+
+    if not inv_ids:
+        return entries
+
+    audit_rows = db.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.correlation_id.in_([str(i) for i in inv_ids]),
+            AuditEvent.operation.in_(_MILESTONE_OPS),
+        )
+        .order_by(AuditEvent.created_at)
+    ).all()
+
+    for row in audit_rows:
+        title = _OP_TITLES.get(row.operation, row.operation)
+        detail = row.message
+        source = row.actor_label or row.actor_kind
+
+        meta = row.event_metadata or {}
+        agent = meta.get("agent_type") or meta.get("agent")
+        if agent:
+            agent_label = agent.replace("_", " ").title()
+            if row.operation == "agent.task.succeeded":
+                title = f"{agent_label} Agent completed"
+            elif row.operation == "agent.task.failed":
+                title = f"{agent_label} Agent failed"
+            elif row.operation == "agent.task.skipped":
+                title = f"{agent_label} Agent skipped"
+            elif row.operation == "investigation.delegated":
+                title = f"Delegated to {agent_label} Agent"
+
+        if row.operation == "investigation.finalized":
+            status_val = meta.get("status", "")
+            if status_val:
+                title = f"Investigation {status_val.lower()}"
+
         entries.append(
             TimelineEntry(
-                kind="event",
-                timestamp=event.occurred_at,
-                title=event.title,
+                kind=row.operation,
+                timestamp=row.created_at,
+                title=title,
                 detail=detail,
-                source=event.source,
+                source=source,
             )
         )
+
     entries.sort(key=lambda e: e.timestamp)
     return entries
 
@@ -114,7 +186,7 @@ def get_incident(
 ) -> IncidentDetailResponse:
     incident = _get_owned_incident(db, current_user, incident_id)
     events = [EventResponse.model_validate(e) for e in incident.events]
-    timeline = _build_timeline(incident)
+    timeline = _build_timeline(db, incident)
     base = IncidentResponse.model_validate(incident).model_dump()
     return IncidentDetailResponse(**base, events=events, timeline=timeline)
 

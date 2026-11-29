@@ -31,7 +31,6 @@ import {
 import {
   ActionReview,
   IncidentFeedback,
-  IncidentNotes,
   InvestigationReportPanel,
   RemediationPlans,
 } from "../../../components/response";
@@ -230,7 +229,6 @@ function DetailContent({ id }: { id: string }) {
       <RemediationPlans incidentId={incident.id} />
       <ActionReview incidentId={incident.id} />
       <InvestigationReportPanel incidentId={incident.id} />
-      <IncidentNotes incidentId={incident.id} />
       <IncidentFeedback incidentId={incident.id} />
       <Timeline entries={incident.timeline} />
       <EventList events={incident.events} />

@@ -40,7 +40,6 @@ def test_detail_has_events_and_timeline(client):
     assert len(detail["events"]) == 1
     kinds = [t["kind"] for t in detail["timeline"]]
     assert "incident_created" in kinds
-    assert "event" in kinds
 
 
 def test_valid_lifecycle_transitions(client):
