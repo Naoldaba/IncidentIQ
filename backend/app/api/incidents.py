@@ -16,7 +16,9 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.incidents.lifecycle import InvalidTransition, apply_transition
-from app.models.incident import Incident
+from app.knowledge.service import create_from_incident, get_latest_investigation, get_record_for_incident
+from app.logging_config import get_logger
+from app.models.incident import Incident, TERMINAL_STATUSES
 from app.models.workspace import User
 from app.schemas.event import EventResponse
 from app.schemas.incident import (
@@ -117,6 +119,9 @@ def get_incident(
     return IncidentDetailResponse(**base, events=events, timeline=timeline)
 
 
+_logger = get_logger("incidentiq.incidents")
+
+
 @router.patch("/{incident_id}/status", response_model=IncidentResponse)
 def update_status(
     incident_id: uuid.UUID,
@@ -131,6 +136,24 @@ def update_status(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     db.commit()
     db.refresh(incident)
+
+    # Auto-create a draft knowledge record when resolved/closed (AC-17, FR-22).
+    if incident.status in TERMINAL_STATUSES:
+        try:
+            existing = get_record_for_incident(db, incident.id)
+            if not existing:
+                investigation = get_latest_investigation(db, incident.id)
+                create_from_incident(db, incident, investigation=investigation)
+                _logger.info(
+                    "Auto-created draft knowledge record for incident %s.",
+                    incident.id,
+                )
+        except Exception:  # noqa: BLE001
+            _logger.debug(
+                "Knowledge record creation skipped for incident %s.",
+                incident.id, exc_info=True,
+            )
+
     return incident
 
 
