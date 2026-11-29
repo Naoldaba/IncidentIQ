@@ -9,6 +9,7 @@ import { ApiError, AuthUser, apiFetch } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useProfilePicture } from "../../lib/useProfilePicture";
 import { AppShell } from "../../components/AppShell";
+import { EyeIcon, EyeOffIcon } from "../../components/icons";
 
 function initials(name: string | undefined): string {
   if (!name) return "··";
@@ -56,10 +57,11 @@ function PasswordInput({
           color: "var(--muted)",
           cursor: "pointer",
           padding: 4,
-          fontSize: "0.78rem",
+          display: "flex",
+          alignItems: "center",
         }}
       >
-        {show ? "Hide" : "Show"}
+        {show ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
       </button>
     </div>
   );

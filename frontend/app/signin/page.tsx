@@ -8,7 +8,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { SearchIcon } from "../../components/icons";
+import { EyeIcon, EyeOffIcon, SearchIcon } from "../../components/icons";
 
 type Mode = "signin" | "register";
 
@@ -224,10 +224,11 @@ export default function SignInPage() {
                     color: "var(--muted)",
                     cursor: "pointer",
                     padding: 4,
-                    fontSize: "0.82rem",
+                    display: "flex",
+                    alignItems: "center",
                   }}
                 >
-                  {showPassword ? "Hide" : "Show"}
+                  {showPassword ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
                 </button>
               </div>
               {mode === "register" && (
