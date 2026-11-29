@@ -14,6 +14,7 @@ import {
   AlertIcon,
   AnalyticsIcon,
   AnomalyIcon,
+  AuditIcon,
   BellIcon,
   FeedbackIcon,
   IncidentsIcon,
@@ -55,6 +56,10 @@ const INTELLIGENCE: NavEntry[] = [
   { href: "/feedback", label: "Feedback", icon: FeedbackIcon },
 ];
 
+const AUDIT: NavEntry[] = [
+  { href: "/audit", label: "Audit Trail", icon: AuditIcon },
+];
+
 const SETTINGS: NavEntry[] = [
   { href: "/settings/integrations", label: "Integrations", icon: IntegrationsIcon },
 ];
@@ -89,6 +94,8 @@ function routeMeta(pathname: string): { section: string; title: string } {
     return { section: "Alerts", title: "Alert Signals" };
   if (pathname.startsWith("/feedback"))
     return { section: "Feedback", title: "Feedback & Resolution" };
+  if (pathname.startsWith("/audit"))
+    return { section: "Audit", title: "Audit Trail" };
   if (pathname.startsWith("/settings/integrations"))
     return { section: "Settings", title: "Integration Settings" };
   if (pathname.startsWith("/profile"))
@@ -259,6 +266,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="nav-section">
             <div className="nav-section-label">Intelligence</div>
             {renderNav(INTELLIGENCE)}
+          </div>
+          <div className="nav-section">
+            <div className="nav-section-label">Audit</div>
+            {renderNav(AUDIT)}
           </div>
           <div className="nav-section">
             <div className="nav-section-label">Settings</div>
