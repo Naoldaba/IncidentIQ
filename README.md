@@ -76,7 +76,7 @@ Open <http://localhost:3000>. Register a workspace, add services, then report
 events manually or send Sentry webhooks to
 `/api/webhooks/sentry/{workspace_id}`.
 
-### 7. (Optional) Run tests
+### 7. Run tests (Optional)
 
 ```bash
 cd backend
@@ -175,15 +175,3 @@ payloads in `fixtures/`.
 ├── docker-compose.yml    # local PostgreSQL (pgvector)
 └── .env.example          # all config variables
 ```
-
----
-
-## Security notes
-
-- **Secrets stay server-side.** Only `NEXT_PUBLIC_*` values reach the browser.
-  Passwords are bcrypt-hashed; integration credentials are Fernet-encrypted.
-- **`APP_SECRET`** signs tokens and encrypts credentials. Optional for local dev,
-  **required in production**: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-- **Workspace-scoped authorization.** Every endpoint only touches the caller's
-  workspace.
-- **Never commit `.env`.** Only `*.example` files are tracked.
