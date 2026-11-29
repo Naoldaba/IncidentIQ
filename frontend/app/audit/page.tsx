@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AuditEvent, apiFetch } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
+import { AppShell } from "../../components/AppShell";
 import { CpuIcon, FileIcon, UserCheckIcon, DocIcon } from "../../components/icons";
 
 function ActorIcon({ kind }: { kind: string }) {
@@ -53,10 +54,10 @@ export default function AuditPage() {
     );
   }, [events, filter]);
 
-  if (loading) return <p className="muted">Loading audit trail…</p>;
+  if (loading) return <AppShell><p className="muted">Loading audit trail…</p></AppShell>;
 
   return (
-    <>
+    <AppShell>
       <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center" }}>
         <input
           placeholder="Filter by operation, actor, target…"
@@ -147,6 +148,6 @@ export default function AuditPage() {
           </table>
         </section>
       )}
-    </>
+    </AppShell>
   );
 }
