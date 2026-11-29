@@ -41,10 +41,14 @@ class Settings(BaseSettings):
     frontend_origins: str = Field(default="http://localhost:3000")
     app_secret: str = Field(default="")
 
+    frontend_url: str = Field(default="http://localhost:3000")
+
     # --- Authentication / sessions (Phase 1, FR-01) -------------------------
     # Session (JWT) lifetime. Deliberately bounded; refresh is re-login for the
     # prototype. The signing key is derived from APP_SECRET (see effective_secret).
     access_token_expire_minutes: int = Field(default=720)  # 12 hours
+    password_reset_expire_minutes: int = Field(default=30)
+    email_verification_expire_minutes: int = Field(default=1440)  # 24 hours
 
     # --- Database (REQUIRED) ------------------------------------------------
     database_url: str = Field(

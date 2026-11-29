@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -56,5 +56,6 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     role: Mapped[str] = mapped_column(String(32), nullable=False, default=ROLE_MEMBER)
     job_title: Mapped[str | None] = mapped_column(String(100), nullable=True, default=None)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)
+    email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     workspace: Mapped["Workspace"] = relationship(back_populates="users")

@@ -236,6 +236,17 @@ export default function SignInPage() {
               )}
             </label>
 
+            {mode === "signin" && (
+              <div style={{ textAlign: "right", marginTop: -4, marginBottom: 4 }}>
+                <a
+                  href="/forgot-password"
+                  style={{ fontSize: "0.82rem", color: "var(--accent)" }}
+                >
+                  Forgot password?
+                </a>
+              </div>
+            )}
+
             {error && <div className="alert">{error}</div>}
 
             <button

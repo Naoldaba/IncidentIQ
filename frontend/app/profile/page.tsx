@@ -85,6 +85,8 @@ function ProfileContent() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pwMsg, setPwMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
   const JOB_TITLE_OPTIONS = [
     "Site Reliability Engineer",
@@ -174,7 +176,53 @@ function ProfileContent() {
 
   const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ") || user.name;
 
+  async function resendVerification() {
+    if (!token) return;
+    setVerifyBusy(true);
+    setVerifyMsg(null);
+    try {
+      await apiFetch("/api/auth/resend-verification", { method: "POST", token });
+      setVerifyMsg("Verification email sent. Check your inbox.");
+    } catch (err) {
+      setVerifyMsg(err instanceof ApiError ? err.message : "Failed to send.");
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
   return (
+    <>
+    {user && !user.email_verified && (
+      <div
+        style={{
+          background: "var(--warn-weak)",
+          border: "1px solid var(--warn)",
+          borderRadius: 8,
+          padding: "10px 16px",
+          marginBottom: 16,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          fontSize: "0.88rem",
+        }}
+      >
+        <span>
+          Your email is not verified.{" "}
+          {verifyMsg && (
+            <span style={{ color: "var(--muted)" }}>{verifyMsg}</span>
+          )}
+        </span>
+        <button
+          className="btn"
+          onClick={resendVerification}
+          disabled={verifyBusy}
+          style={{ fontSize: "0.82rem", whiteSpace: "nowrap" }}
+        >
+          {verifyBusy ? "Sending…" : "Resend verification email"}
+        </button>
+      </div>
+    )}
     <section className="panel" style={{ padding: 0, overflow: "hidden" }}>
       <div
         style={{
@@ -468,6 +516,7 @@ function ProfileContent() {
         </div>
       </div>
     </section>
+    </>
   );
 }
 

@@ -100,6 +100,7 @@ export type AuthUser = {
   role: string;
   job_title: string | null;
   avatar_url: string | null;
+  email_verified: boolean;
   created_at: string;
 };
 

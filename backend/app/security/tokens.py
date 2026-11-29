@@ -55,3 +55,29 @@ def decode_access_token(token: str) -> TokenClaims:
         )
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise InvalidToken(str(exc)) from exc
+
+
+PURPOSE_PASSWORD_RESET = "password_reset"
+PURPOSE_EMAIL_VERIFY = "email_verify"
+
+
+def create_purpose_token(user_id: uuid.UUID, purpose: str, expire_minutes: int) -> str:
+    now = datetime.now(tz=timezone.utc)
+    expire = now + timedelta(minutes=expire_minutes)
+    payload = {
+        "sub": str(user_id),
+        "purpose": purpose,
+        "iat": int(now.timestamp()),
+        "exp": int(expire.timestamp()),
+    }
+    return jwt.encode(payload, _signing_key(), algorithm=_ALGORITHM)
+
+
+def decode_purpose_token(token: str, expected_purpose: str) -> uuid.UUID:
+    try:
+        payload = jwt.decode(token, _signing_key(), algorithms=[_ALGORITHM])
+        if payload.get("purpose") != expected_purpose:
+            raise InvalidToken("Token purpose mismatch.")
+        return uuid.UUID(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError) as exc:
+        raise InvalidToken(str(exc)) from exc

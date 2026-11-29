@@ -20,16 +20,27 @@ from app.api.deps import CurrentUser, DbSession
 from app.config import get_settings
 from app.logging_config import get_logger
 from app.models.workspace import ROLE_OWNER, User, Workspace
+from app.notifications.email import EmailDeliveryError, send_email
 from app.schemas.auth import (
+    ForgotPasswordRequest,
     LoginRequest,
     PasswordChangeRequest,
     ProfileUpdateRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserResponse,
+    VerifyEmailRequest,
 )
 from app.security.passwords import hash_password, verify_password
-from app.security.tokens import create_access_token
+from app.security.tokens import (
+    InvalidToken,
+    PURPOSE_EMAIL_VERIFY,
+    PURPOSE_PASSWORD_RESET,
+    create_access_token,
+    create_purpose_token,
+    decode_purpose_token,
+)
 
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "avatars"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -76,6 +87,7 @@ def register(payload: RegisterRequest, db: DbSession) -> TokenResponse:
 
     # Log identifiers only — never the password or hash (NFR-01, NFR-07).
     logger.info("Registered user %s (workspace %s).", user.id, workspace.id)
+    _send_verification_email(user)
     return _token_response(user)
 
 
@@ -225,3 +237,129 @@ def delete_avatar(current_user: CurrentUser, db: DbSession) -> Response:
     db.commit()
     logger.info("User %s removed avatar.", current_user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Email verification & password reset ------------------------------------
+
+def _send_verification_email(user: User) -> None:
+    settings = get_settings()
+    if not settings.smtp_configured:
+        return
+    token = create_purpose_token(
+        user.id, PURPOSE_EMAIL_VERIFY, settings.email_verification_expire_minutes,
+    )
+    link = f"{settings.frontend_url}/verify-email?token={token}"
+    try:
+        send_email(
+            to=user.email,
+            subject="IncidentIQ — Verify your email",
+            body=(
+                f"Hi {user.name},\n\n"
+                f"Please verify your email by clicking the link below:\n\n"
+                f"{link}\n\n"
+                f"This link expires in 24 hours.\n\n"
+                f"If you did not create an account, ignore this email."
+            ),
+        )
+        logger.info("Verification email sent to user %s.", user.id)
+    except EmailDeliveryError:
+        logger.warning("Failed to send verification email to user %s.", user.id)
+
+
+@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+def forgot_password(payload: ForgotPasswordRequest, db: DbSession) -> dict:
+    """Send a password-reset link. Always returns 200 to prevent enumeration."""
+    settings = get_settings()
+    if not settings.smtp_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email delivery is not configured. Contact your administrator.",
+        )
+
+    email = payload.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+
+    if user is not None:
+        token = create_purpose_token(
+            user.id, PURPOSE_PASSWORD_RESET, settings.password_reset_expire_minutes,
+        )
+        link = f"{settings.frontend_url}/reset-password?token={token}"
+        try:
+            send_email(
+                to=user.email,
+                subject="IncidentIQ — Reset your password",
+                body=(
+                    f"Hi {user.name},\n\n"
+                    f"We received a request to reset your password. "
+                    f"Click the link below to set a new password:\n\n"
+                    f"{link}\n\n"
+                    f"This link expires in {settings.password_reset_expire_minutes} minutes.\n\n"
+                    f"If you did not request this, ignore this email."
+                ),
+            )
+            logger.info("Password reset email sent to user %s.", user.id)
+        except EmailDeliveryError:
+            logger.warning("Failed to send reset email to user %s.", user.id)
+
+    return {"message": "If that email is registered, a reset link has been sent."}
+
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+def reset_password(payload: ResetPasswordRequest, db: DbSession) -> dict:
+    try:
+        user_id = decode_purpose_token(payload.token, PURPOSE_PASSWORD_RESET)
+    except InvalidToken:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token.",
+        )
+
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token.",
+        )
+
+    user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    logger.info("User %s reset password via token.", user.id)
+    return {"message": "Password has been reset successfully."}
+
+
+@router.post("/verify-email", status_code=status.HTTP_200_OK)
+def verify_email(payload: VerifyEmailRequest, db: DbSession) -> dict:
+    try:
+        user_id = decode_purpose_token(payload.token, PURPOSE_EMAIL_VERIFY)
+    except InvalidToken:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token.",
+        )
+
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification token.",
+        )
+
+    user.email_verified = True
+    db.commit()
+    logger.info("User %s verified email.", user.id)
+    return {"message": "Email verified successfully."}
+
+
+@router.post("/resend-verification", status_code=status.HTTP_200_OK)
+def resend_verification(current_user: CurrentUser, db: DbSession) -> dict:
+    settings = get_settings()
+    if not settings.smtp_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email delivery is not configured.",
+        )
+    if current_user.email_verified:
+        return {"message": "Email is already verified."}
+
+    _send_verification_email(current_user)
+    return {"message": "Verification email sent."}
