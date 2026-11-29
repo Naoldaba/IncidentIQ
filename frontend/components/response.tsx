@@ -365,6 +365,167 @@ export function IncidentNotes({ incidentId }: { incidentId: string }) {
   );
 }
 
+// --- Inline Feedback (submit directly from incident detail) -------------------
+
+const FB_TYPES: { value: string; label: string; description: string }[] = [
+  { value: "confirmed_root_cause", label: "Root Cause", description: "What actually caused this incident" },
+  { value: "resolution_outcome", label: "Resolution", description: "What fixed it" },
+  { value: "correction", label: "Correction", description: "What the AI got wrong" },
+  { value: "general", label: "General", description: "Other feedback" },
+];
+
+const FB_STATUS_CLASS: Record<string, string> = {
+  draft: "pill status-new",
+  approved: "pill status-resolved",
+  retired: "pill sev-medium",
+};
+
+type FeedbackRecord = {
+  id: string;
+  feedback_type: string;
+  content: string;
+  status: string;
+  is_indexed: boolean;
+  created_at: string;
+  approved_at: string | null;
+};
+
+export function IncidentFeedback({ incidentId }: { incidentId: string }) {
+  const { token } = useAuth();
+  const [records, setRecords] = useState<FeedbackRecord[] | null>(null);
+  const [fbType, setFbType] = useState("confirmed_root_cause");
+  const [content, setContent] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!token) return;
+    try {
+      const data = await apiFetch<FeedbackRecord[]>(
+        `/api/feedback?incident_id=${incidentId}`,
+        { token },
+      );
+      setRecords(data);
+    } catch {
+      setRecords(null);
+    }
+  }, [token, incidentId]);
+
+  useEffect(() => { reload(); }, [reload]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !content.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch("/api/feedback", {
+        method: "POST",
+        token,
+        body: {
+          incident_id: incidentId,
+          feedback_type: fbType,
+          content: content.trim(),
+        },
+      });
+      setContent("");
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to submit feedback.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approve(id: string) {
+    if (!token) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/feedback/${id}/approve`, {
+        method: "POST",
+        token,
+        body: {},
+      });
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to approve feedback.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const selectedType = FB_TYPES.find((t) => t.value === fbType);
+
+  return (
+    <section className="panel">
+      <h2>Feedback &amp; knowledge loop</h2>
+      <p className="muted sm">
+        Record what actually caused this incident and what fixed it. Approved
+        feedback is indexed into the knowledge base for future investigations.
+      </p>
+
+      {records && records.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          {records.map((r) => (
+            <article key={r.id} className="task-card">
+              <div className="task-head">
+                <span className="kind fact">
+                  {FB_TYPES.find((t) => t.value === r.feedback_type)?.label ?? r.feedback_type}
+                </span>
+                <span className={FB_STATUS_CLASS[r.status] ?? "pill"}>
+                  {r.status}
+                </span>
+                {r.is_indexed && (
+                  <span className="pill status-resolved sm">indexed</span>
+                )}
+                <span className="muted sm">{fmt(r.created_at)}</span>
+              </div>
+              <div className="muted sm" style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>
+                {r.content}
+              </div>
+              {r.status === "draft" && (
+                <button
+                  className="btn primary sm"
+                  style={{ marginTop: 8 }}
+                  disabled={busy}
+                  onClick={() => approve(r.id)}
+                >
+                  Approve &amp; index
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={submit} className="form" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {error && <div className="alert">{error}</div>}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <select value={fbType} onChange={(e) => setFbType(e.target.value)} style={{ width: "auto" }}>
+            {FB_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </select>
+          {selectedType && (
+            <span className="muted sm">{selectedType.description}</span>
+          )}
+        </div>
+        <textarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          placeholder="What actually caused or fixed this incident?"
+          rows={3}
+          style={{ width: "100%", resize: "vertical" }}
+        />
+        <button className="btn primary sm" disabled={busy || !content.trim()} type="submit">
+          Submit feedback
+        </button>
+      </form>
+    </section>
+  );
+}
+
 // --- Investigation Report / Postmortem ----------------------------------------
 
 function SectionKindTag({ kind }: { kind: string }) {
