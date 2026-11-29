@@ -187,7 +187,22 @@ def normalize_sentry(payload: dict) -> NormalizedEvent:
     external_id = event.get("event_id") or event.get("id")
     # Idempotency key (FR-06): prefer the provider event id; otherwise a stable
     # hash of the event content so retries still collapse.
-    dedup_key = f"sentry:{external_id}" if external_id else f"sentry:{_content_hash(event)}"
+    # For issue webhooks (data.issue), the "id" field is the stable issue ID —
+    # the same for every occurrence — so using it as dedup_key would silently
+    # drop repeat events. Detect this by checking whether we unwrapped from
+    # data.issue (event_type is issue_alert and event came from data.issue) and
+    # the id looks stable (no event_id field). In that case, include the
+    # action + timestamp to allow each webhook delivery through while still
+    # collapsing exact retries of the same delivery.
+    if external_id and event.get("event_id"):
+        dedup_key = f"sentry:{external_id}"
+    elif external_id:
+        # Issue-level id — combine with action + timestamp for uniqueness.
+        action = payload.get("action", "")
+        ts = event.get("lastSeen") or event.get("dateCreated") or ""
+        dedup_key = f"sentry:{external_id}:{action}:{ts}" if (action or ts) else f"sentry:{_content_hash(event)}"
+    else:
+        dedup_key = f"sentry:{_content_hash(event)}"
 
     # First exception value carries type / message / stack trace.
     error_type = None

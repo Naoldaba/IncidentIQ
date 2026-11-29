@@ -34,6 +34,7 @@ from app.models.event import Event, RawPayload
 from app.models.incident import Incident
 from app.models.service import Service
 from app.orchestration.orchestrator import create_investigation
+from app.risk.service import calculate_risk
 
 logger = get_logger("incidentiq.intake")
 
@@ -172,6 +173,17 @@ def ingest(
             db.rollback()
             logger.exception(
                 "Failed to enqueue investigation for incident %s; event is safe.",
+                incident.id,
+            )
+    else:
+        # Repeat event attached to existing incident — recalculate risk (§4.7:
+        # "whenever material impact information changes"). A rising event_count
+        # changes user_impact. This is best-effort; never block intake.
+        try:
+            calculate_risk(db, incident)
+        except Exception:  # noqa: BLE001
+            logger.debug(
+                "Risk recalculation skipped for incident %s after new event.",
                 incident.id,
             )
 
