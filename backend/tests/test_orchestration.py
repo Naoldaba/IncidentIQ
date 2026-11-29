@@ -149,7 +149,8 @@ def test_end_to_end_triage_completes_investigation(db_session):
     assert triage.status == TASK_SUCCEEDED
     # fatal event → critical recommendation.
     assert triage.output_data["severity_recommendation"] == "critical"
-    assert triage.schema_version == "1"
+    from app.orchestration.agents.schemas import SCHEMA_VERSION
+    assert triage.schema_version == SCHEMA_VERSION
     # Evidence was created and the output cites it (FR-25).
     assert triage.output_data["evidence_refs"]
     evidence = db_session.scalars(

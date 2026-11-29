@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.incident import VALID_SEVERITIES
 
 # Bumped when any agent output contract in this module changes (§6.3, §6.8).
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 
 
 class TriageOutput(BaseModel):
@@ -52,6 +52,21 @@ class TriageOutput(BaseModel):
     )
     suggested_agents: list[str] = Field(
         default_factory=list, description="Specialists the orchestrator should consider."
+    )
+    error_rate_severity: str | None = Field(
+        default=None,
+        description=(
+            "Assessed error-rate severity: critical/high/medium/low. "
+            "Used by the risk engine to score the error_rate factor."
+        ),
+    )
+    availability_assessment: str | None = Field(
+        default=None,
+        description=(
+            "Assessed availability impact: total_outage, major_degradation, "
+            "partial_degradation, minor_impact, or no_impact. "
+            "Used by the risk engine to score the availability_impact factor."
+        ),
     )
     evidence_refs: list[str] = Field(
         default_factory=list, description="Evidence ids this result is grounded in (FR-25)."

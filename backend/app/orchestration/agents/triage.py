@@ -48,6 +48,32 @@ _SEVERITY_RANK = {SEVERITY_LOW: 1, SEVERITY_MEDIUM: 2, SEVERITY_HIGH: 3, SEVERIT
 
 _VALID_AGENTS = {AGENT_CORRELATION, AGENT_REPOSITORY, AGENT_HISTORICAL, AGENT_RCA}
 
+_SEVERITY_TO_ERROR_RATE = {
+    SEVERITY_CRITICAL: "critical",
+    SEVERITY_HIGH: "high",
+    SEVERITY_MEDIUM: "medium",
+    SEVERITY_LOW: "low",
+}
+
+_LEVEL_AVAILABILITY = {
+    "fatal": "major_degradation",
+    "critical": "major_degradation",
+    "error": "partial_degradation",
+    "warning": "minor_impact",
+    "info": "no_impact",
+    "debug": "no_impact",
+}
+
+VALID_AVAILABILITY_ASSESSMENTS = {
+    "total_outage", "major_degradation", "partial_degradation",
+    "minor_impact", "no_impact",
+}
+
+_AVAIL_RANK = {
+    "no_impact": 0, "minor_impact": 1, "partial_degradation": 2,
+    "major_degradation": 3, "total_outage": 4,
+}
+
 
 class TriageAgent:
     """Triage over the scoped investigation context, enriched by LLM when available."""
@@ -72,6 +98,20 @@ class TriageAgent:
 
         has_error_type = any(e.error_type for e in events)
         det_classification = "application_error" if has_error_type else "unknown"
+
+        # --- Deterministic error-rate and availability assessment ---------------
+        det_error_rate_sev = _SEVERITY_TO_ERROR_RATE.get(det_severity, "medium")
+        if incident.event_count > 100:
+            det_error_rate_sev = "critical"
+        elif incident.event_count > 20 and _SEVERITY_RANK.get(det_severity, 0) < _SEVERITY_RANK[SEVERITY_HIGH]:
+            det_error_rate_sev = "high"
+
+        det_availability = "minor_impact"
+        for event in events:
+            level = (event.level or "").lower()
+            candidate = _LEVEL_AVAILABILITY.get(level)
+            if candidate and _AVAIL_RANK.get(candidate, 0) > _AVAIL_RANK.get(det_availability, 0):
+                det_availability = candidate
 
         # --- Deterministic context gaps ----------------------------------------
         det_gaps: list[str] = []
@@ -107,6 +147,8 @@ class TriageAgent:
         rationale = det_rationale
         gaps = det_gaps
         suggested = det_suggested
+        error_rate_sev = det_error_rate_sev
+        availability = det_availability
         confidence = 0.5 if det_classification == "unknown" else 0.7
         used_llm = False
 
@@ -144,6 +186,14 @@ class TriageAgent:
             if isinstance(llm_conf, (int, float)) and 0.0 <= llm_conf <= 1.0:
                 confidence = llm_conf
 
+            llm_err_rate = llm.get("error_rate_severity", "")
+            if isinstance(llm_err_rate, str) and llm_err_rate.lower() in _SEVERITY_TO_ERROR_RATE.values():
+                error_rate_sev = llm_err_rate.lower()
+
+            llm_avail = llm.get("availability_assessment", "")
+            if isinstance(llm_avail, str) and llm_avail.lower() in VALID_AVAILABILITY_ASSESSMENTS:
+                availability = llm_avail.lower()
+
         # --- Evidence: cite each event the recommendation rests on (FR-25) -----
         evidence = tuple(
             EvidenceDraft(
@@ -165,6 +215,8 @@ class TriageAgent:
             severity_recommendation=recommended,
             severity_rationale=rationale,
             confidence_indicative=confidence,
+            error_rate_severity=error_rate_sev,
+            availability_assessment=availability,
             context_gaps=gaps,
             suggested_agents=suggested,
             evidence_refs=[],

@@ -23,7 +23,7 @@ from app.orchestration.agents.base import (
     ChangeRefDraft,
     EvidenceDraft,
 )
-from app.orchestration.agents.schemas import RepositoryOutput
+from app.orchestration.agents.schemas import SCHEMA_VERSION, RepositoryOutput
 from app.orchestration.context import InvestigationContext, RepoChangeView
 
 # A change within this window *before* the incident is the strongest signal.
@@ -148,7 +148,7 @@ class RepositoryIntelligenceAgent:
     """Change-impact correlation over retrieved repo changes, enriched by LLM."""
 
     agent_type = AGENT_REPOSITORY
-    schema_version = "1"
+    schema_version = SCHEMA_VERSION
     output_model = RepositoryOutput
 
     def run(self, context: InvestigationContext) -> AgentRunResult:

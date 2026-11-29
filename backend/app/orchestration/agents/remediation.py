@@ -27,7 +27,7 @@ from app.orchestration.agents.base import (
     FollowUpSuggestion,
     RemediationDraft,
 )
-from app.orchestration.agents.schemas import RemediationOutput, RemediationStep
+from app.orchestration.agents.schemas import SCHEMA_VERSION, RemediationOutput, RemediationStep
 from app.orchestration.context import InvestigationContext
 
 
@@ -61,7 +61,7 @@ class RemediationAgent:
     """Remediation recommendations from investigation evidence, enriched by LLM."""
 
     agent_type = AGENT_REMEDIATION
-    schema_version = "1"
+    schema_version = SCHEMA_VERSION
     output_model = RemediationOutput
 
     def run(self, context: InvestigationContext) -> AgentRunResult:

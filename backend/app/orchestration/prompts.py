@@ -137,6 +137,8 @@ Respond in JSON:
   "classification": "string",
   "severity_recommendation": "critical|high|medium|low",
   "severity_rationale": "string explaining why based on observed symptoms",
+  "error_rate_severity": "critical|high|medium|low (how severe is the rate of errors)",
+  "availability_assessment": "total_outage|major_degradation|partial_degradation|minor_impact|no_impact",
   "confidence": 0.0 to 1.0,
   "context_gaps": ["list of missing information"],
   "suggested_agents": ["list of agent type strings"]

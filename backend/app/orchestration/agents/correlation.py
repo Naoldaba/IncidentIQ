@@ -22,7 +22,7 @@ from app.orchestration.agents.base import (
     EvidenceDraft,
     RelationDraft,
 )
-from app.orchestration.agents.schemas import CorrelationOutput
+from app.orchestration.agents.schemas import SCHEMA_VERSION, CorrelationOutput
 from app.orchestration.context import InvestigationContext
 
 
@@ -30,7 +30,7 @@ class CorrelationAgent:
     """Deterministic correlation over the scoped candidate incidents."""
 
     agent_type = AGENT_CORRELATION
-    schema_version = "1"
+    schema_version = SCHEMA_VERSION
     output_model = CorrelationOutput
 
     def run(self, context: InvestigationContext) -> AgentRunResult:

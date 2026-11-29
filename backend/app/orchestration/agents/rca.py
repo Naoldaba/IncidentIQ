@@ -23,7 +23,7 @@ from app.models.investigation import (
     AGENT_TRIAGE,
 )
 from app.orchestration.agents.base import AgentRunResult, HypothesisDraft
-from app.orchestration.agents.schemas import RCAOutput
+from app.orchestration.agents.schemas import SCHEMA_VERSION, RCAOutput
 from app.orchestration.context import InvestigationContext
 
 
@@ -240,7 +240,7 @@ class RootCauseAnalysisAgent:
     """Competing-hypothesis construction, enriched by LLM when available."""
 
     agent_type = AGENT_RCA
-    schema_version = "1"
+    schema_version = SCHEMA_VERSION
     output_model = RCAOutput
 
     def run(self, context: InvestigationContext) -> AgentRunResult:

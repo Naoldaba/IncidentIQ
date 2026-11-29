@@ -18,7 +18,7 @@ from app.orchestration.agents.base import (
     EvidenceDraft,
     FollowUpSuggestion,
 )
-from app.orchestration.agents.schemas import HistoricalOutput
+from app.orchestration.agents.schemas import SCHEMA_VERSION, HistoricalOutput
 from app.orchestration.context import InvestigationContext
 
 
@@ -26,7 +26,7 @@ class HistoricalIntelligenceAgent:
     """Historical incident retrieval, enriched by LLM when available."""
 
     agent_type = AGENT_HISTORICAL
-    schema_version = "1"
+    schema_version = SCHEMA_VERSION
     output_model = HistoricalOutput
 
     def run(self, context: InvestigationContext) -> AgentRunResult:

@@ -21,7 +21,7 @@ from app.models.investigation import (
     AGENT_TRIAGE,
 )
 from app.orchestration.agents.base import AgentRunResult
-from app.orchestration.agents.schemas import ReportingOutput, ReportSection
+from app.orchestration.agents.schemas import SCHEMA_VERSION, ReportingOutput, ReportSection
 from app.orchestration.context import InvestigationContext
 
 
@@ -43,7 +43,7 @@ class ReportingAgent:
     """Structured investigation report, enriched by LLM when available."""
 
     agent_type = AGENT_REPORTING
-    schema_version = "1"
+    schema_version = SCHEMA_VERSION
     output_model = ReportingOutput
 
     def run(self, context: InvestigationContext) -> AgentRunResult:
