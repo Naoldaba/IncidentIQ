@@ -2,15 +2,13 @@
 
 Proposes actionable remediation recommendations based on the investigation
 findings: RCA hypotheses, correlated incidents, change analysis, and historical
-resolutions. Each recommendation carries expected benefit, risk, prerequisites,
-verification steps, and rollback considerations (FR-26).
+resolutions. When Gemini is configured, the runner pre-fetches an LLM analysis;
+the agent merges its recommendations with the deterministic ones.
 
 Production-changing actions (deployments, rollbacks, restarts, infrastructure
 changes) are **excluded** (§3.3, §12). The agent may recommend creating a
 GitHub issue to track the follow-up (FR-28); the actual creation requires
 human approval via the approval workflow (FR-27).
-
-Deterministic (no model call) so the slice is reproducible and free-tier-safe.
 """
 
 from __future__ import annotations
@@ -44,8 +42,23 @@ def _evidence_ids(context: InvestigationContext) -> list[str]:
     return [e.id for e in context.evidence]
 
 
+def _step_and_draft(step: RemediationStep) -> tuple[RemediationStep, RemediationDraft]:
+    draft = RemediationDraft(
+        title=step.title,
+        description=step.description,
+        expected_benefit=step.expected_benefit,
+        risk_assessment=step.risk_assessment,
+        prerequisites=tuple(step.prerequisites),
+        verification_steps=tuple(step.verification_steps),
+        rollback_considerations=step.rollback_considerations,
+        rank=step.rank,
+        confidence=step.confidence_indicative,
+    )
+    return step, draft
+
+
 class RemediationAgent:
-    """Deterministic remediation recommendation from investigation evidence."""
+    """Remediation recommendations from investigation evidence, enriched by LLM."""
 
     agent_type = AGENT_REMEDIATION
     schema_version = "1"
@@ -69,155 +82,156 @@ class RemediationAgent:
         has_hist_resolution = bool((historical or {}).get("has_resolution_guidance"))
         cascade = bool((correlation or {}).get("cascade_detected"))
 
-        # --- (1) If a code change regression is the leading hypothesis ----------
-        if relevant_changes > 0 and "code change" in (top_hypothesis or "").lower():
-            rank += 1
-            step = RemediationStep(
-                title="Review and revert the suspect code change",
-                description=(
-                    f"The leading hypothesis is a recent code change regression. "
-                    f"Review the {relevant_changes} flagged change(s) and determine "
-                    f"whether a revert or hotfix is appropriate."
-                ),
-                expected_benefit="Directly addresses the suspected root cause.",
-                risk_assessment=(
-                    "A revert may undo unrelated improvements; a targeted hotfix "
-                    "limits blast radius but takes longer."
-                ),
-                prerequisites=["Confirm the suspect change is linked to the symptoms."],
-                verification_steps=[
-                    "Deploy the fix to a staging environment.",
-                    "Confirm the error rate returns to baseline.",
-                    "Monitor for 30 minutes after production deployment.",
-                ],
-                rollback_considerations=(
-                    "If the fix introduces new errors, revert it and escalate."
-                ),
-                rank=rank,
-                confidence_indicative=0.7 if not has_competing else 0.5,
-            )
-            steps.append(step)
-            drafts.append(RemediationDraft(
-                title=step.title,
-                description=step.description,
-                expected_benefit=step.expected_benefit,
-                risk_assessment=step.risk_assessment,
-                prerequisites=tuple(step.prerequisites),
-                verification_steps=tuple(step.verification_steps),
-                rollback_considerations=step.rollback_considerations,
-                rank=step.rank,
-                confidence=step.confidence_indicative,
-            ))
+        used_llm = False
+        llm = context.llm_analysis
 
-        # --- (2) If upstream dependency cascade is the leading hypothesis -------
-        if cascade:
-            rank += 1
-            step = RemediationStep(
-                title="Investigate upstream dependency failure",
-                description=(
-                    "A dependency cascade was detected. Investigate the upstream "
-                    "service(s) that this incident depends on."
-                ),
-                expected_benefit="Resolving the upstream failure should clear cascading errors.",
-                risk_assessment=(
-                    "If the upstream issue is external/third-party, mitigation may "
-                    "require a workaround (circuit breaker, fallback)."
-                ),
-                prerequisites=["Identify which upstream service is failing."],
-                verification_steps=[
-                    "Confirm the upstream service recovers.",
-                    "Verify this service's error rate drops after upstream recovery.",
-                ],
-                rollback_considerations="If a workaround was applied, remove it once the upstream recovers.",
-                rank=rank,
-                confidence_indicative=0.65,
-            )
-            steps.append(step)
-            drafts.append(RemediationDraft(
-                title=step.title,
-                description=step.description,
-                expected_benefit=step.expected_benefit,
-                risk_assessment=step.risk_assessment,
-                prerequisites=tuple(step.prerequisites),
-                verification_steps=tuple(step.verification_steps),
-                rollback_considerations=step.rollback_considerations,
-                rank=step.rank,
-                confidence=step.confidence_indicative,
-            ))
+        # --- LLM-generated recommendations when available ----------------------
+        if llm:
+            used_llm = True
+            llm_recs = llm.get("recommendations", [])
+            if isinstance(llm_recs, list):
+                for rec in llm_recs:
+                    if not isinstance(rec, dict):
+                        continue
+                    title = rec.get("title", "")
+                    desc = rec.get("description", "")
+                    if not title or not desc:
+                        continue
+                    rank += 1
+                    conf = rec.get("confidence", 0.6)
+                    if not isinstance(conf, (int, float)):
+                        conf = 0.6
+                    conf = max(0.0, min(1.0, conf))
+                    step = RemediationStep(
+                        title=title,
+                        description=desc,
+                        expected_benefit=rec.get("expected_benefit", "See description."),
+                        risk_assessment=rec.get("risk_assessment", "Risk not assessed."),
+                        prerequisites=_safe_str_list(rec.get("prerequisites", [])),
+                        verification_steps=_safe_str_list(rec.get("verification_steps", [])),
+                        rollback_considerations=rec.get("rollback_considerations", "Review before applying."),
+                        rank=rank,
+                        confidence_indicative=conf,
+                    )
+                    s, d = _step_and_draft(step)
+                    steps.append(s)
+                    drafts.append(d)
 
-        # --- (3) If historical resolution guidance is available -----------------
-        if has_hist_resolution:
-            hist_title = (historical or {}).get("top_match_title", "a past incident")
-            rank += 1
-            step = RemediationStep(
-                title="Apply resolution from similar historical incident",
-                description=(
-                    f"A similar past incident ('{hist_title}') has a recorded "
-                    f"resolution. Review and adapt it for this incident."
-                ),
-                expected_benefit="Leverages a proven fix from a similar failure.",
-                risk_assessment="The historical context may not exactly match; verify before applying.",
-                prerequisites=["Review the historical resolution details."],
-                verification_steps=[
-                    "Confirm the resolution addresses the current symptoms.",
-                    "Test in a non-production environment if applicable.",
-                ],
-                rollback_considerations="Revert the applied fix if symptoms persist or worsen.",
-                rank=rank,
-                confidence_indicative=0.6,
-            )
-            steps.append(step)
-            drafts.append(RemediationDraft(
-                title=step.title,
-                description=step.description,
-                expected_benefit=step.expected_benefit,
-                risk_assessment=step.risk_assessment,
-                prerequisites=tuple(step.prerequisites),
-                verification_steps=tuple(step.verification_steps),
-                rollback_considerations=step.rollback_considerations,
-                rank=step.rank,
-                confidence=step.confidence_indicative,
-            ))
-
-        # --- (4) General: investigate and triage further -----------------------
+        # --- Deterministic fallbacks (only if LLM didn't produce enough) -------
         if not steps:
-            rank += 1
-            classification = (triage or {}).get("classification", "unknown")
-            step = RemediationStep(
-                title="Investigate further and gather more evidence",
-                description=(
-                    f"The incident is classified as '{classification}' but the "
-                    f"available evidence is insufficient for a specific fix. "
-                    f"Gather logs, metrics, and traces around the incident window."
-                ),
-                expected_benefit="More data will narrow the root cause hypothesis.",
-                risk_assessment="Delay in remediation while evidence is gathered.",
-                prerequisites=[],
-                verification_steps=["Review new evidence and re-run the investigation."],
-                rollback_considerations="N/A — investigation does not change production state.",
-                rank=rank,
-                confidence_indicative=0.4,
-            )
-            steps.append(step)
-            drafts.append(RemediationDraft(
-                title=step.title,
-                description=step.description,
-                expected_benefit=step.expected_benefit,
-                risk_assessment=step.risk_assessment,
-                prerequisites=tuple(step.prerequisites),
-                verification_steps=tuple(step.verification_steps),
-                rollback_considerations=step.rollback_considerations,
-                rank=step.rank,
-                confidence=step.confidence_indicative,
-            ))
+            if relevant_changes > 0 and "code change" in (top_hypothesis or "").lower():
+                rank += 1
+                step = RemediationStep(
+                    title="Review and revert the suspect code change",
+                    description=(
+                        f"The leading hypothesis is a recent code change regression. "
+                        f"Review the {relevant_changes} flagged change(s) and determine "
+                        f"whether a revert or hotfix is appropriate."
+                    ),
+                    expected_benefit="Directly addresses the suspected root cause.",
+                    risk_assessment=(
+                        "A revert may undo unrelated improvements; a targeted hotfix "
+                        "limits blast radius but takes longer."
+                    ),
+                    prerequisites=["Confirm the suspect change is linked to the symptoms."],
+                    verification_steps=[
+                        "Deploy the fix to a staging environment.",
+                        "Confirm the error rate returns to baseline.",
+                        "Monitor for 30 minutes after production deployment.",
+                    ],
+                    rollback_considerations="If the fix introduces new errors, revert it and escalate.",
+                    rank=rank,
+                    confidence_indicative=0.7 if not has_competing else 0.5,
+                )
+                s, d = _step_and_draft(step)
+                steps.append(s)
+                drafts.append(d)
+
+            if cascade:
+                rank += 1
+                step = RemediationStep(
+                    title="Investigate upstream dependency failure",
+                    description=(
+                        "A dependency cascade was detected. Investigate the upstream "
+                        "service(s) that this incident depends on."
+                    ),
+                    expected_benefit="Resolving the upstream failure should clear cascading errors.",
+                    risk_assessment=(
+                        "If the upstream issue is external/third-party, mitigation may "
+                        "require a workaround (circuit breaker, fallback)."
+                    ),
+                    prerequisites=["Identify which upstream service is failing."],
+                    verification_steps=[
+                        "Confirm the upstream service recovers.",
+                        "Verify this service's error rate drops after upstream recovery.",
+                    ],
+                    rollback_considerations="If a workaround was applied, remove it once the upstream recovers.",
+                    rank=rank,
+                    confidence_indicative=0.65,
+                )
+                s, d = _step_and_draft(step)
+                steps.append(s)
+                drafts.append(d)
+
+            if has_hist_resolution:
+                hist_title = (historical or {}).get("top_match_title", "a past incident")
+                rank += 1
+                step = RemediationStep(
+                    title="Apply resolution from similar historical incident",
+                    description=(
+                        f"A similar past incident ('{hist_title}') has a recorded "
+                        f"resolution. Review and adapt it for this incident."
+                    ),
+                    expected_benefit="Leverages a proven fix from a similar failure.",
+                    risk_assessment="The historical context may not exactly match; verify before applying.",
+                    prerequisites=["Review the historical resolution details."],
+                    verification_steps=[
+                        "Confirm the resolution addresses the current symptoms.",
+                        "Test in a non-production environment if applicable.",
+                    ],
+                    rollback_considerations="Revert the applied fix if symptoms persist or worsen.",
+                    rank=rank,
+                    confidence_indicative=0.6,
+                )
+                s, d = _step_and_draft(step)
+                steps.append(s)
+                drafts.append(d)
+
+            if not steps:
+                rank += 1
+                classification = (triage or {}).get("classification", "unknown")
+                step = RemediationStep(
+                    title="Investigate further and gather more evidence",
+                    description=(
+                        f"The incident is classified as '{classification}' but the "
+                        f"available evidence is insufficient for a specific fix. "
+                        f"Gather logs, metrics, and traces around the incident window."
+                    ),
+                    expected_benefit="More data will narrow the root cause hypothesis.",
+                    risk_assessment="Delay in remediation while evidence is gathered.",
+                    prerequisites=[],
+                    verification_steps=["Review new evidence and re-run the investigation."],
+                    rollback_considerations="N/A — investigation does not change production state.",
+                    rank=rank,
+                    confidence_indicative=0.4,
+                )
+                s, d = _step_and_draft(step)
+                steps.append(s)
+                drafts.append(d)
 
         # --- GitHub issue recommendation (FR-28) --------------------------------
-        has_github_rec = bool(
-            context.incident.service_registered
-            and (relevant_changes > 0 or top_hypothesis)
-        )
+        has_github_rec = False
         github_summary = None
-        if has_github_rec:
+        if llm:
+            has_github_rec = bool(llm.get("should_create_github_issue"))
+            if has_github_rec:
+                github_summary = llm.get("github_issue_summary")
+        if not has_github_rec:
+            has_github_rec = bool(
+                context.incident.service_registered
+                and (relevant_changes > 0 or top_hypothesis)
+            )
+        if has_github_rec and not github_summary:
             github_summary = (
                 f"[IncidentIQ] {incident.title}\n\n"
                 f"Severity: {incident.severity}\n"
@@ -231,16 +245,20 @@ class RemediationAgent:
         all_evidence = _evidence_ids(context)
         overall_confidence = steps[0].confidence_indicative if steps else 0.3
 
+        limitations = (
+            "These recommendations cannot execute production-changing actions "
+            "(deployments, rollbacks, restarts, infrastructure changes) — those "
+            "require manual execution by an authorized engineer (§3.3)."
+        )
+        if llm and isinstance(llm.get("limitations"), str) and llm["limitations"]:
+            limitations = llm["limitations"]
+
         output = RemediationOutput(
             recommendation_count=len(steps),
             recommendations=steps,
             has_github_issue_recommendation=has_github_rec,
             github_issue_summary=github_summary,
-            limitations=(
-                "These recommendations cannot execute production-changing actions "
-                "(deployments, rollbacks, restarts, infrastructure changes) — those "
-                "require manual execution by an authorized engineer (§3.3)."
-            ),
+            limitations=limitations,
             confidence_indicative=overall_confidence,
             evidence_refs=all_evidence,
         )
@@ -259,6 +277,13 @@ class RemediationAgent:
             model_calls=0,
             summary=(
                 f"Produced {len(steps)} remediation recommendation(s)"
-                + (" with GitHub issue suggestion." if has_github_rec else ".")
+                + (" with GitHub issue suggestion" if has_github_rec else "")
+                + (" (LLM-enriched)." if used_llm else ".")
             ),
         )
+
+
+def _safe_str_list(val) -> list[str]:
+    if not isinstance(val, list):
+        return []
+    return [str(v) for v in val if v]

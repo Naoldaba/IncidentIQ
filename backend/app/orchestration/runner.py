@@ -62,7 +62,9 @@ from app.orchestration.orchestrator import (
 )
 from app.orchestration.policy import evaluate_tool_request
 from app.orchestration.knowledge_retrieval import fetch_historical_matches
+from app.orchestration.prompts import LLM_AGENT_TYPES, PROMPT_VERSION, build_prompt
 from app.orchestration.retrieval import fetch_repo_changes
+from app.integrations.gemini import get_gemini_client
 from app.logging_config import get_logger
 
 logger = get_logger("incidentiq.runner")
@@ -255,6 +257,46 @@ def _evaluate_tool_requests(
                 raise BudgetExceeded(BUDGET_TOOL_CALLS, "Tool-call budget exhausted.")
 
 
+def _maybe_call_gemini(
+    task: AgentTask,
+    investigation: Investigation,
+    context,
+) -> object:
+    """Call Gemini for LLM-powered agents; inject analysis into context (§7.1).
+
+    Returns the context unchanged when Gemini is not configured, the agent is
+    deterministic, or the call fails. Graceful degradation (§8.1).
+    """
+    if task.agent_type not in LLM_AGENT_TYPES:
+        return context
+
+    client = get_gemini_client()
+    if not client.configured:
+        return context
+
+    prompt = build_prompt(task.agent_type, context)
+    if prompt is None:
+        return context
+
+    logger.info(
+        "Calling Gemini for %s agent (investigation %s)",
+        task.agent_type,
+        investigation.id,
+    )
+    response = client.analyze(prompt, prompt_version=PROMPT_VERSION)
+
+    if response is None:
+        logger.info(
+            "Gemini returned no result for %s; using deterministic fallback.",
+            task.agent_type,
+        )
+        return context
+
+    from dataclasses import replace
+
+    return replace(context, llm_analysis=response.content)
+
+
 def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
     """Execute one claimed task to a terminal (or retrying) state."""
     investigation = db.get(Investigation, task.investigation_id)
@@ -328,11 +370,22 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
         if task.agent_type == AGENT_HISTORICAL:
             context = fetch_historical_matches(db, investigation, task, context)
 
+        # Call Gemini for LLM-powered agents when configured (§7.1). The model
+        # call happens here in the runner — agents never hold secrets or call
+        # external services (§6.3, §8.2). The analysis is injected into the
+        # context; agents use it to enrich their deterministic output.
+        context = _maybe_call_gemini(task, investigation, context)
+
         result = agent.run(context)
 
         # Account for model usage + enforce the model-call budget (FR-13).
-        if result.model_calls:
-            investigation.model_calls_used += result.model_calls
+        # The agent reports its own model_calls; the runner adds 1 when it
+        # called Gemini on the agent's behalf (§7.1, §6.8).
+        effective_model_calls = result.model_calls
+        if context.llm_analysis is not None:
+            effective_model_calls += 1
+        if effective_model_calls:
+            investigation.model_calls_used += effective_model_calls
             if BUDGET_MODEL_CALLS in evaluate_budget(investigation).exceeded_dimensions:
                 raise BudgetExceeded(BUDGET_MODEL_CALLS, "Model-call budget exhausted.")
 
@@ -374,7 +427,8 @@ def run_task(db: Session, task: AgentTask, worker_id: str) -> AgentTask:
             metadata={
                 "schema_version": agent.schema_version,
                 "evidence_count": len(evidence_ids),
-                "model_calls": result.model_calls,
+                "model_calls": effective_model_calls,
+                "gemini_used": context.llm_analysis is not None,
                 **finding_counts,
             },
             message=result.summary,

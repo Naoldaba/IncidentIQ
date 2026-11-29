@@ -1,17 +1,13 @@
 """Historical Intelligence Agent (SRS §6.2, FR-21, FR-25).
 
 Retrieves similar prior incidents via **metadata filters + semantic similarity**
-from the knowledge base (FR-21). For each match it outputs:
+from the knowledge base (FR-21). When Gemini is configured, the runner pre-fetches
+an LLM analysis; the agent uses it to produce richer rationale and relevance
+assessment while the core retrieval stays deterministic.
 
-  - ranked similarity score (indicative only, §2.3)
-  - similarity rationale (which signals contributed)
-  - known resolutions from the matched record
-  - source references (the knowledge record and its source incident)
-
-Deterministic (no model call) so the slice is reproducible and free-tier-safe
-(§8.1). The knowledge context (approved records + similarity scores) is
-pre-fetched by the runner and placed on the investigation context — the agent
-itself never touches the database or network (§6.3, §6.7).
+The knowledge context (approved records + similarity scores) is pre-fetched by
+the runner and placed on the investigation context — the agent itself never
+touches the database or network (§6.3, §6.7).
 """
 
 from __future__ import annotations
@@ -27,7 +23,7 @@ from app.orchestration.context import InvestigationContext
 
 
 class HistoricalIntelligenceAgent:
-    """Deterministic retrieval of similar historical incidents."""
+    """Historical incident retrieval, enriched by LLM when available."""
 
     agent_type = AGENT_HISTORICAL
     schema_version = "1"
@@ -36,6 +32,8 @@ class HistoricalIntelligenceAgent:
     def run(self, context: InvestigationContext) -> AgentRunResult:
         incident = context.incident
         matches = context.historical_matches or ()
+        llm = context.llm_analysis
+        used_llm = bool(llm)
 
         if not matches:
             output = HistoricalOutput(
@@ -45,7 +43,11 @@ class HistoricalIntelligenceAgent:
                 matched_record_ids=[],
                 has_resolution_guidance=False,
                 retrieval_mode=context.knowledge_retrieval_mode or "none",
-                rationale="No approved historical records matched this incident.",
+                rationale=(
+                    llm.get("analysis", "No approved historical records matched this incident.")
+                    if llm and isinstance(llm.get("analysis"), str)
+                    else "No approved historical records matched this incident."
+                ),
                 confidence_indicative=0.0,
                 evidence_refs=[],
             )
@@ -54,6 +56,13 @@ class HistoricalIntelligenceAgent:
                 model_calls=0,
                 summary="No historical matches found.",
             )
+
+        # Build LLM relevance lookup
+        llm_match_info: dict[str, dict] = {}
+        if llm:
+            for rm in (llm.get("relevant_matches") or []):
+                if isinstance(rm, dict) and rm.get("title"):
+                    llm_match_info[rm["title"]] = rm
 
         evidence_drafts: list[EvidenceDraft] = []
         matched_ids: list[str] = []
@@ -73,6 +82,15 @@ class HistoricalIntelligenceAgent:
                 signals.append("same_incident_type")
             signals.append(f"semantic_similarity={match.similarity:.2f}")
 
+            # Enrich rationale from LLM
+            llm_info = llm_match_info.get(match.title, {})
+            relevance_text = (
+                f"Matched on: {', '.join(signals)}. "
+                + (f"Resolution: {match.resolution[:200]}" if match.resolution else "No resolution recorded.")
+            )
+            if llm_info.get("relevance"):
+                relevance_text = f"{llm_info['relevance']} Signals: {', '.join(signals)}."
+
             evidence_drafts.append(
                 EvidenceDraft(
                     source_type="knowledge_record",
@@ -82,10 +100,7 @@ class HistoricalIntelligenceAgent:
                         f"(similarity {match.similarity:.2f}, "
                         f"service={match.service_name})"
                     ),
-                    relevance_rationale=(
-                        f"Matched on: {', '.join(signals)}. "
-                        + (f"Resolution: {match.resolution[:200]}" if match.resolution else "No resolution recorded.")
-                    ),
+                    relevance_rationale=relevance_text,
                 )
             )
 
@@ -99,20 +114,29 @@ class HistoricalIntelligenceAgent:
         else:
             rationale_parts.append("No matched records have a recorded resolution.")
 
+        rationale = " ".join(rationale_parts)
+        if llm and isinstance(llm.get("analysis"), str) and llm["analysis"]:
+            rationale = llm["analysis"]
+
+        # LLM may flag actionable guidance even if deterministic check missed it
+        has_actionable = has_resolution
+        if llm and isinstance(llm.get("has_actionable_guidance"), bool):
+            has_actionable = has_actionable or llm["has_actionable_guidance"]
+
         output = HistoricalOutput(
             match_count=len(matches),
             top_match_title=top.title,
             top_match_similarity=round(top.similarity, 4),
             matched_record_ids=matched_ids,
-            has_resolution_guidance=has_resolution,
+            has_resolution_guidance=has_actionable,
             retrieval_mode=context.knowledge_retrieval_mode or "search",
-            rationale=" ".join(rationale_parts),
+            rationale=rationale,
             confidence_indicative=round(min(0.95, top.similarity), 2),
             evidence_refs=[],
         )
 
         follow_up: list[FollowUpSuggestion] = []
-        if has_resolution:
+        if has_actionable:
             follow_up.append(
                 FollowUpSuggestion(
                     agent_type="remediation",
@@ -128,6 +152,7 @@ class HistoricalIntelligenceAgent:
             summary=(
                 f"Retrieved {len(matches)} historical match(es); "
                 f"top similarity {top.similarity:.2f}"
-                + (" with resolution guidance." if has_resolution else ".")
+                + (" with resolution guidance" if has_actionable else "")
+                + (" (LLM-enriched)." if used_llm else ".")
             ),
         )

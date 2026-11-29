@@ -3,14 +3,13 @@
 Correlates incident timing and symptoms with recent code changes (commits/PRs)
 retrieved by the backend GitHub client and handed in through the context
 (``repo_changes``) — the agent never fetches anything itself or holds a token
-(§8.2). It emits ``ChangeRefDraft``s the runner persists as ``ChangeReference``
-rows, plus evidence (FR-25).
+(§8.2). When Gemini is configured, the runner pre-fetches an LLM analysis;
+the agent uses it to enrich its confidence and rationale for each change.
 
 It **explains supporting evidence and limitations and never presents correlation
 as proof** (FR-20, §13.3): a change close in time to the incident is a *signal*,
 weighed by temporal proximity (and file overlap when available), with the
-limitation stated explicitly. Deterministic (no model call) for a reproducible,
-free-tier-safe slice (§8.1, §6.8).
+limitation stated explicitly.
 """
 
 from __future__ import annotations
@@ -146,7 +145,7 @@ def _score_change(
 
 
 class RepositoryIntelligenceAgent:
-    """Deterministic change-impact correlation over retrieved repo changes."""
+    """Change-impact correlation over retrieved repo changes, enriched by LLM."""
 
     agent_type = AGENT_REPOSITORY
     schema_version = "1"
@@ -162,8 +161,17 @@ class RepositoryIntelligenceAgent:
             key=lambda d: d or datetime.max.replace(tzinfo=timezone.utc),
         )
 
-        # Phase 6 depth: extract file/symbol hints from events (FR-20).
         symbols = _extract_symbols(context)
+
+        # Build LLM relevance lookup from the analysis when available.
+        llm = context.llm_analysis
+        used_llm = False
+        llm_relevance: dict[str, dict] = {}
+        if llm:
+            used_llm = True
+            for rc in (llm.get("relevant_changes") or []):
+                if isinstance(rc, dict) and rc.get("external_id"):
+                    llm_relevance[str(rc["external_id"])] = rc
 
         change_refs: list[ChangeRefDraft] = []
         evidence: list[EvidenceDraft] = []
@@ -176,6 +184,22 @@ class RepositoryIntelligenceAgent:
             )
             if "after_incident" in signals and confidence <= 0.1:
                 continue
+
+            # Enrich from LLM analysis
+            llm_match = llm_relevance.get(change.external_id)
+            if llm_match:
+                llm_conf = llm_match.get("confidence")
+                if isinstance(llm_conf, (int, float)) and 0.0 <= llm_conf <= 1.0:
+                    confidence = max(confidence, llm_conf)
+                llm_rat = llm_match.get("relevance", "")
+                if llm_rat:
+                    rationale = f"{llm_rat} {_LIMITATION}"
+                llm_sigs = llm_match.get("signals", [])
+                if isinstance(llm_sigs, list):
+                    for s in llm_sigs:
+                        if isinstance(s, str) and s not in signals:
+                            signals.append(s)
+
             relevant_ids.append(change.external_id)
             top_conf = max(top_conf, confidence)
             change_refs.append(
@@ -219,6 +243,9 @@ class RepositoryIntelligenceAgent:
         else:
             limitations = _LIMITATION
 
+        if llm and isinstance(llm.get("limitations"), str) and llm["limitations"]:
+            limitations = llm["limitations"] + " " + _LIMITATION
+
         output = RepositoryOutput(
             repo_full_name=context.repo_full_name,
             retrieval_mode=mode,
@@ -227,7 +254,7 @@ class RepositoryIntelligenceAgent:
             relevant_external_ids=relevant_ids,
             limitations=limitations,
             confidence_indicative=round(top_conf, 2),
-            evidence_refs=[],  # backfilled by the runner
+            evidence_refs=[],
         )
 
         return AgentRunResult(
@@ -237,6 +264,8 @@ class RepositoryIntelligenceAgent:
             model_calls=0,
             summary=(
                 f"Examined {len(changes)} change(s) from {context.repo_full_name or 'no repo'} "
-                f"({mode}); {len(change_refs)} potentially relevant. Not proof of cause."
+                f"({mode}); {len(change_refs)} potentially relevant"
+                + (" (LLM-enriched)" if used_llm else "")
+                + ". Not proof of cause."
             ),
         )

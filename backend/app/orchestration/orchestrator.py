@@ -1,15 +1,11 @@
 """The Investigation Orchestrator (SRS §6.1, §6.4, §6.5, FR-09).
 
-The orchestrator is deterministic backend authority: it creates an investigation
-run, plans which agents to delegate to (recording selected **and** skipped agents
-with a reason, §6.4), creates bounded agent tasks, and finalizes the run by
-reconciling task outcomes against the §6.5 state machine. It never reasons with an
-LLM and never executes agent work itself — the worker/runner do that (§6.8).
-
-Phase 3 scope: plan and run the stub **Triage** agent end to end. The remaining
-specialists are recorded in the plan as *deferred* (selected dynamically from
-triage output in Phase 4, FR-10) so the trace is complete and honest without
-inventing Phase 4 behavior.
+Hybrid orchestrator: deterministic authority for state transitions, budget
+enforcement, idempotency, and task execution (§6.8), enriched by LLM reasoning
+for investigation planning, specialist delegation, and summary composition when
+Gemini is configured. All LLM suggestions are validated and filtered through
+deterministic availability gates — the LLM cannot override integration
+requirements, budget limits, or the state machine.
 """
 
 from __future__ import annotations
@@ -53,6 +49,13 @@ from app.orchestration.knowledge_retrieval import resolve_knowledge_retrieval
 from app.orchestration.retrieval import resolve_repo_retrieval
 from app.orchestration.states import transition_investigation
 from app.risk.service import calculate_risk as _calculate_risk
+from app.integrations.gemini import get_gemini_client
+from app.orchestration.prompts import (
+    PROMPT_VERSION,
+    build_orchestrator_delegation_prompt,
+    build_orchestrator_plan_prompt,
+    build_orchestrator_summary_prompt,
+)
 from app.logging_config import get_logger
 
 logger = get_logger("incidentiq.orchestrator")
@@ -60,6 +63,28 @@ logger = get_logger("incidentiq.orchestrator")
 # Specialists selected (dynamically) in the first wave after triage; RCA is
 # delegated in a second wave once these complete so it reasons over their evidence.
 WAVE1_SPECIALISTS = (AGENT_CORRELATION, AGENT_REPOSITORY, AGENT_HISTORICAL)
+
+
+def _call_orchestrator_llm(
+    prompt: str, investigation: Investigation | None = None,
+) -> dict | None:
+    """Call Gemini for orchestrator planning; return parsed JSON or None.
+
+    When ``investigation`` is passed, the model-call budget is incremented
+    (FR-13). Graceful degradation: returns None when Gemini is unconfigured,
+    the call fails, or the response isn't valid JSON. The orchestrator always
+    falls back to its deterministic logic (§8.1).
+    """
+    client = get_gemini_client()
+    if not client.configured:
+        return None
+    response = client.analyze(prompt, prompt_version=PROMPT_VERSION)
+    if response is None:
+        return None
+    result = response.content if isinstance(response.content, dict) else None
+    if result is not None and investigation is not None:
+        investigation.model_calls_used += 1
+    return result
 
 # Days to look back for recurrence count (Phase 9, §6.4).
 _RECURRENCE_WINDOW_DAYS = 30
@@ -187,14 +212,16 @@ def enqueue_agent_task(
 
 
 def _build_plan(db: Session, investigation: Investigation) -> dict:
-    """Seed the plan with the always-run Triage step (§6.4).
+    """Seed the plan with the always-run Triage step, enriched by LLM (§6.4).
 
-    The specialists are chosen **dynamically** after triage (FR-10) — the plan's
-    ``selected`` / ``skipped`` lists grow as :func:`delegate_after_task` records
-    each decision with a reason, so the trace stays a faithful, honest record.
+    When Gemini is configured, the LLM suggests an investigation strategy
+    narrative and priority agents. The deterministic rule — triage always runs
+    first — is never overridden. The LLM's suggestions are recorded in the plan
+    for the audit trail (§6.4) but do not change what executes at this stage
+    (specialists are selected dynamically after triage, FR-10).
     """
-    return {
-        "strategy": "phase4-dynamic",
+    plan = {
+        "strategy": "hybrid-dynamic",
         "selected": [
             {
                 "agent_type": AGENT_TRIAGE,
@@ -202,7 +229,40 @@ def _build_plan(db: Session, investigation: Investigation) -> dict:
             }
         ],
         "skipped": [],
+        "llm_enriched": False,
     }
+
+    try:
+        context = build_context(db, investigation)
+        prompt = build_orchestrator_plan_prompt(context)
+        llm = _call_orchestrator_llm(prompt, investigation)
+        if llm:
+            plan["llm_enriched"] = True
+            if isinstance(llm.get("strategy_narrative"), str) and llm["strategy_narrative"]:
+                plan["strategy_narrative"] = llm["strategy_narrative"]
+            if isinstance(llm.get("priority_agents"), list):
+                plan["llm_priority_agents"] = [
+                    a for a in llm["priority_agents"]
+                    if isinstance(a, str) and a in VALID_AGENT_TYPES
+                ]
+            if isinstance(llm.get("urgency_assessment"), str):
+                plan["llm_urgency"] = llm["urgency_assessment"]
+            if isinstance(llm.get("initial_gaps"), list):
+                plan["llm_initial_gaps"] = [
+                    g for g in llm["initial_gaps"] if isinstance(g, str)
+                ]
+            logger.info(
+                "LLM-enriched investigation plan for %s: %s",
+                investigation.id,
+                plan.get("strategy_narrative", "(no narrative)"),
+            )
+    except Exception:
+        logger.exception(
+            "LLM plan enrichment failed for investigation %s; using deterministic plan.",
+            investigation.id,
+        )
+
+    return plan
 
 
 def plan_investigation(db: Session, investigation: Investigation) -> list[AgentTask]:
@@ -247,6 +307,7 @@ def plan_investigation(db: Session, investigation: Investigation) -> list[AgentT
         metadata={
             "selected": [s["agent_type"] for s in plan["selected"]],
             "strategy": plan["strategy"],
+            "llm_enriched": plan.get("llm_enriched", False),
         },
         message="Investigation planned; Triage delegated.",
     )
@@ -322,13 +383,12 @@ def delegate_after_task(
 def _delegate_specialists(
     db: Session, investigation: Investigation, triage_task: AgentTask
 ) -> list[AgentTask]:
-    """Select specialists from triage output + service/integration signals (FR-10).
+    """Select specialists from triage output + LLM advice + signals (FR-10).
 
-    Phase 9 refinement (§6.4): delegation uses the Phase 3.5 dependency graph
-    and historical patterns as additional context for agent selection. When the
-    incident service has many dependents (blast-radius) the correlation reason
-    is enriched; when prior incidents recur on the same service the historical
-    agent is preferred even without a knowledge base.
+    Hybrid: deterministic rules gate which specialists are *available* (repo
+    mapped? knowledge base? integrations?). When Gemini is configured, the LLM
+    enriches delegation reasons and may influence ordering. The LLM cannot add
+    an unavailable specialist or remove correlation (always runs).
     """
     context = build_context(db, investigation)
     selected: list[dict] = []
@@ -356,42 +416,92 @@ def _delegate_specialists(
             f" Service has {recurrence_count} prior incidents (recurrence pattern)."
         )
 
-    # --- Correlation: always run — determining relatedness (incl. "none found")
-    # is itself a useful, cheap analytical result (FR-16). -------------------
+    # --- Determine availability for each specialist --------------------------
+    repo_plan = resolve_repo_retrieval(context.repo_full_name, context)
+    repo_available = bool(
+        context.incident.service_registered and context.repo_full_name and repo_plan.available
+    )
+    knowledge_plan = resolve_knowledge_retrieval(db, investigation.workspace_id)
+    hist_available = knowledge_plan.available or recurrence_count > 2
+
+    available_specialists: list[str] = [AGENT_CORRELATION]
+    unavailable_specialists: dict[str, str] = {}
+    if repo_available:
+        available_specialists.append(AGENT_REPOSITORY)
+    else:
+        unavailable_specialists[AGENT_REPOSITORY] = repo_plan.reason
+    if hist_available:
+        available_specialists.append(AGENT_HISTORICAL)
+    else:
+        unavailable_specialists[AGENT_HISTORICAL] = knowledge_plan.reason
+
+    # --- LLM-enriched delegation (hybrid) ------------------------------------
+    triage_output = triage_task.output_data or {}
+    llm_decisions: dict[str, dict] = {}
+    llm_used = False
+
+    try:
+        prompt = build_orchestrator_delegation_prompt(
+            context, triage_output, available_specialists, unavailable_specialists,
+        )
+        llm = _call_orchestrator_llm(prompt, investigation)
+        if llm:
+            llm_used = True
+            for dec in (llm.get("specialist_decisions") or []):
+                if isinstance(dec, dict) and isinstance(dec.get("agent_type"), str):
+                    llm_decisions[dec["agent_type"]] = dec
+            logger.info(
+                "LLM delegation advice for investigation %s: %s",
+                investigation.id,
+                llm.get("overall_assessment", "(no assessment)"),
+            )
+    except Exception:
+        logger.exception(
+            "LLM delegation enrichment failed for investigation %s; using deterministic.",
+            investigation.id,
+        )
+
+    # --- Correlation: always run (FR-16) ------------------------------------
     cand = len(context.candidate_incidents)
     corr_reason = (
         f"Scan {cand} candidate incident(s) for duplicates, correlated failures, and "
         "dependency cascades (time, fingerprint, trace, dependency signals)."
         + dep_detail
     )
+    llm_corr = llm_decisions.get(AGENT_CORRELATION)
+    if llm_corr and isinstance(llm_corr.get("delegation_reason"), str) and llm_corr["delegation_reason"]:
+        corr_reason = llm_corr["delegation_reason"] + dep_detail
     selected.append({"agent_type": AGENT_CORRELATION, "reason": corr_reason})
     to_enqueue.append((AGENT_CORRELATION, corr_reason))
 
-    # --- Repository Intelligence: only when a repo is mapped and retrievable --
-    repo_plan = resolve_repo_retrieval(context.repo_full_name, context)
-    if context.incident.service_registered and context.repo_full_name and repo_plan.available:
-        selected.append({"agent_type": AGENT_REPOSITORY, "reason": repo_plan.reason})
-        to_enqueue.append((AGENT_REPOSITORY, repo_plan.reason))
+    # --- Repository Intelligence: deterministic gate + LLM enrichment --------
+    if repo_available:
+        repo_reason = repo_plan.reason
+        llm_repo = llm_decisions.get(AGENT_REPOSITORY)
+        if llm_repo and isinstance(llm_repo.get("delegation_reason"), str) and llm_repo["delegation_reason"]:
+            repo_reason = llm_repo["delegation_reason"]
+        selected.append({"agent_type": AGENT_REPOSITORY, "reason": repo_reason})
+        to_enqueue.append((AGENT_REPOSITORY, repo_reason))
     else:
         skipped.append({"agent_type": AGENT_REPOSITORY, "reason": repo_plan.reason})
 
-    # --- Historical Intelligence: when the knowledge base has approved records
-    # or when recurrence patterns suggest historical context is valuable (Phase 9).
-    knowledge_plan = resolve_knowledge_retrieval(db, investigation.workspace_id)
-    if knowledge_plan.available:
-        hist_reason = (
-            f"Knowledge base has {knowledge_plan.record_count} approved record(s); "
-            "retrieving similar historical incidents (FR-21)."
-            + recurrence_detail
-        )
-        selected.append({"agent_type": AGENT_HISTORICAL, "reason": hist_reason})
-        to_enqueue.append((AGENT_HISTORICAL, hist_reason))
-    elif recurrence_count > 2:
-        hist_reason = (
-            f"No approved knowledge records, but service has {recurrence_count} "
-            "prior incidents (recurrence pattern); running historical analysis "
-            "for pattern detection (Phase 9 refinement, §6.4)."
-        )
+    # --- Historical Intelligence: deterministic gate + LLM enrichment --------
+    if hist_available:
+        if knowledge_plan.available:
+            hist_reason = (
+                f"Knowledge base has {knowledge_plan.record_count} approved record(s); "
+                "retrieving similar historical incidents (FR-21)."
+                + recurrence_detail
+            )
+        else:
+            hist_reason = (
+                f"No approved knowledge records, but service has {recurrence_count} "
+                "prior incidents (recurrence pattern); running historical analysis "
+                "for pattern detection (Phase 9 refinement, §6.4)."
+            )
+        llm_hist = llm_decisions.get(AGENT_HISTORICAL)
+        if llm_hist and isinstance(llm_hist.get("delegation_reason"), str) and llm_hist["delegation_reason"]:
+            hist_reason = llm_hist["delegation_reason"]
         selected.append({"agent_type": AGENT_HISTORICAL, "reason": hist_reason})
         to_enqueue.append((AGENT_HISTORICAL, hist_reason))
     else:
@@ -429,6 +539,7 @@ def _delegate_specialists(
             "wave": "specialists",
             "selected": [s["agent_type"] for s in selected],
             "skipped": [s["agent_type"] for s in skipped],
+            "llm_enriched": llm_used,
         },
         message="Specialists selected from triage output (FR-10).",
     )
@@ -685,7 +796,46 @@ def _succeeded_output(
 def _compose_summary(
     db: Session, investigation: Investigation, counts: dict[str, int]
 ) -> str:
-    """A short, deterministic final summary (§6.6). Full report arrives in Phase 7."""
+    """Final summary, LLM-enriched when configured (§6.6).
+
+    When Gemini is available, it produces a coherent narrative from all agent
+    outputs. The deterministic summary is always computed as a fallback and
+    also serves as the ground truth the LLM summarizes from.
+    """
+    # Always build the deterministic summary first (fallback + source of truth).
+    det_summary = _compose_deterministic_summary(db, investigation, counts)
+
+    # Try LLM-enriched summary.
+    try:
+        task_outputs: dict[str, dict | None] = {}
+        for agent_type in (
+            AGENT_TRIAGE, AGENT_CORRELATION, AGENT_REPOSITORY,
+            AGENT_HISTORICAL, AGENT_RCA, AGENT_REMEDIATION, AGENT_REPORTING,
+        ):
+            task_outputs[agent_type] = _succeeded_output(db, investigation.id, agent_type)
+
+        context = build_context(db, investigation)
+        prompt = build_orchestrator_summary_prompt(context, counts, task_outputs)
+        llm = _call_orchestrator_llm(prompt, investigation)
+        if llm and isinstance(llm.get("summary"), str) and llm["summary"]:
+            # Include the risk score even in LLM summary (deterministic data).
+            from app.risk.service import get_latest_assessment
+            risk = get_latest_assessment(db, investigation.incident_id)
+            risk_suffix = f" Risk: {risk.score}/100 ({risk.effective_priority})." if risk else ""
+            return llm["summary"] + risk_suffix
+    except Exception:
+        logger.exception(
+            "LLM summary enrichment failed for investigation %s; using deterministic.",
+            investigation.id,
+        )
+
+    return det_summary
+
+
+def _compose_deterministic_summary(
+    db: Session, investigation: Investigation, counts: dict[str, int]
+) -> str:
+    """Deterministic fallback summary from agent outputs (§6.6)."""
     parts = [
         f"Run #{investigation.run_number}: "
         + ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
@@ -735,7 +885,6 @@ def _compose_summary(
             f"Report: {'postmortem' if reporting.get('is_postmortem') else 'investigation report'} generated."
         )
 
-    # Include the latest risk score if available (§6.6).
     from app.risk.service import get_latest_assessment
     risk = get_latest_assessment(db, investigation.incident_id)
     if risk:

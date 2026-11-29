@@ -218,6 +218,9 @@ class InvestigationContext:
     # Populated by the runner's knowledge retrieval only for that agent's task.
     historical_matches: tuple[HistoricalMatchView, ...] = ()
     knowledge_retrieval_mode: str | None = None
+    # LLM analysis injected by the runner when Gemini is configured (§7.1).
+    # Agents use this to enrich their deterministic output; None when unavailable.
+    llm_analysis: dict | None = None
     policy: WorkspacePolicy = field(default_factory=WorkspacePolicy)
 
 

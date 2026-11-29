@@ -36,3 +36,8 @@ python-multipart==0.0.34
 
 # --- Cloud image storage (optional — avatars) ---
 cloudinary==1.47.0
+
+# --- AI provider: Google Gemini (SRS §7.1, optional) ---
+# Structured analysis, agent reasoning, hypothesis & report generation.
+# Free tier compatible (§8.1).
+google-generativeai==0.8.5
