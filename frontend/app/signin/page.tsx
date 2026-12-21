@@ -8,15 +8,15 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { EyeIcon, EyeOffIcon, SearchIcon } from "../../components/icons";
+import { EyeIcon, EyeOffIcon, LockIcon, SearchIcon } from "../../components/icons";
 
 type Mode = "signin" | "register";
 
-function PipelineIcon({ d }: { d: string }) {
+function PipelineIcon({ d, size = 20 }: { d: string; size?: number }) {
   return (
     <svg
-      width={20}
-      height={20}
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -29,35 +29,230 @@ function PipelineIcon({ d }: { d: string }) {
   );
 }
 
+function MailIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m2 7 10 6 10-6" />
+    </svg>
+  );
+}
+
+function ArrowRightIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+function ArrowLeftIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
+function CheckIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
+// Agent pipeline steps shown on the branding panel.
+const PIPELINE_STEPS = [
+  {
+    num: "01",
+    title: "Correlate",
+    sub: "Signal ingestion",
+    icon: "M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4",
+  },
+  {
+    num: "02",
+    title: "Investigate",
+    sub: "Evidence trace",
+    icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.5-3.5",
+  },
+  {
+    num: "03",
+    title: "Resolve",
+    sub: "Coordinated fix",
+    icon: "M9 12l2 2 4-4M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z",
+  },
+];
+
+function EmailInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="auth-field-input">
+      <span className="lead-icon">
+        <MailIcon />
+      </span>
+      <input
+        type="email"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        autoComplete="email"
+        placeholder="you@company.com"
+      />
+    </div>
+  );
+}
+
+function PasswordInput({
+  value,
+  onChange,
+  show,
+  onToggle,
+  placeholder,
+  autoComplete,
+  minLength,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  show: boolean;
+  onToggle: () => void;
+  placeholder: string;
+  autoComplete: string;
+  minLength?: number;
+}) {
+  return (
+    <div className="auth-field-input">
+      <span className="lead-icon">
+        <LockIcon size={16} />
+      </span>
+      <input
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required
+        minLength={minLength}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        style={{ width: "100%", paddingRight: 40 }}
+      />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={show ? "Hide password" : "Show password"}
+        className="auth-eye"
+      >
+        {show ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+      </button>
+    </div>
+  );
+}
+
 export default function SignInPage() {
   const { user, loading, signIn, signUp } = useAuth();
   const router = useRouter();
 
   const [mode, setMode] = useState<Mode>("signin");
+  const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [customJobTitle, setCustomJobTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     if (!loading && user) router.replace("/");
   }, [loading, user, router]);
 
+  // Switch between sign-in and the (two-step) registration flow.
+  function switchMode(next: Mode) {
+    setMode(next);
+    setStep(1);
+    setError(null);
+  }
+
+  // Validate the "Account" step before advancing to the "Business" step.
+  // Backend stores a single name field; combine the two inputs.
+  const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
+
+  function handleContinue() {
+    setError(null);
+    if (!firstName.trim()) return setError("Please enter your first name.");
+    if (!lastName.trim()) return setError("Please enter your last name.");
+    if (!email.trim()) return setError("Please enter your work email.");
+    if (password.length < 8)
+      return setError("Password must be at least 8 characters.");
+    if (password !== confirmPassword)
+      return setError("Passwords do not match.");
+    setStep(2);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (mode === "register") {
+      // Guard again at submit time in case the account step was bypassed.
+      if (password !== confirmPassword) {
+        setStep(1);
+        return setError("Passwords do not match.");
+      }
+    }
+
     setSubmitting(true);
     try {
       if (mode === "signin") {
         await signIn(email.trim(), password);
       } else {
         const finalTitle = jobTitle === "Other" ? customJobTitle.trim() : jobTitle;
-        await signUp(email.trim(), password, name.trim(), workspaceName.trim(), finalTitle || undefined);
+        await signUp(email.trim(), password, fullName, workspaceName.trim(), finalTitle || undefined);
       }
       router.replace("/");
     } catch (err) {
@@ -83,38 +278,50 @@ export default function SignInPage() {
 
         <div className="auth-hero">
           <h2>
-            Autonomous Incident
+            Autonomous
             <br />
-            Intelligence Platform
+            Incident Intelligence
+            <br />
+            Platform
           </h2>
           <p>
-            A multi-agent platform for incident correlation, evidence-based
-            investigation, change impact analysis, and coordinated response.
+            A <span className="hl">multi-agent platform</span> for incident
+            correlation, <span className="hl">evidence-based</span> investigation,
+            change impact analysis, and <span className="hl">coordinated</span>{" "}
+            response.
           </p>
 
           <div className="auth-pipeline">
             <div className="auth-pipeline-head">
-              <span className="auth-pipeline-label">Agent Pipeline</span>
-              <span className="pill ok" style={{ fontSize: "0.68rem" }}>Active</span>
+              <span className="auth-pipeline-label">
+                <PipelineIcon
+                  size={14}
+                  d="M4 7h4l2 10 2-14 2 8h4"
+                />
+                Agent Pipeline
+              </span>
+              <span className="pill ok auth-pipeline-active">Active</span>
             </div>
             <div className="auth-pipeline-steps">
-              <div className="auth-pipeline-step">
-                <PipelineIcon d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-                <span>Correlate</span>
-              </div>
-              <div className="auth-pipeline-step">
-                <PipelineIcon d="M12 8v4l3 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z" />
-                <span>Investigate</span>
-              </div>
-              <div className="auth-pipeline-step">
-                <PipelineIcon d="M9 12l2 2 4-4M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z" />
-                <span>Resolve</span>
-              </div>
+              {PIPELINE_STEPS.map((step) => (
+                <div className="auth-pipeline-step" key={step.num}>
+                  <div className="auth-step-top">
+                    <span className="auth-step-badge">
+                      <PipelineIcon size={16} d={step.icon} />
+                    </span>
+                    <span className="auth-step-num">{step.num}</span>
+                  </div>
+                  <div className="auth-step-title">{step.title}</div>
+                  <div className="auth-step-sub">{step.sub}</div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
-        <div className="auth-version">v2.0 · Enterprise</div>
+        <div className="auth-foot">
+          <span className="auth-version">v2.0 · Enterprise</span>
+        </div>
       </div>
 
       {/* Right auth form */}
@@ -128,22 +335,114 @@ export default function SignInPage() {
           <div className="tag">
             {mode === "signin"
               ? "Access your organization's incident command workspace"
-              : "Set up a new workspace for your team"}
+              : step === 1
+                ? "Start with your account details"
+                : "Now tell us about your team"}
           </div>
 
+          {mode === "register" && (
+            <div className="auth-steps" aria-hidden>
+              <div className={`auth-stepper ${step >= 1 ? "active" : ""}`}>
+                <span className="auth-stepper-num">
+                  {step > 1 ? <CheckIcon size={14} /> : "1"}
+                </span>
+                <span className="auth-stepper-label">Account</span>
+              </div>
+              <span className="auth-stepper-line" />
+              <div className={`auth-stepper ${step >= 2 ? "active" : ""}`}>
+                <span className="auth-stepper-num">2</span>
+                <span className="auth-stepper-label">Business</span>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={onSubmit} className="form" style={{ marginTop: 0 }}>
-            {mode === "register" && (
+            {/* ---------------- Sign in ---------------- */}
+            {mode === "signin" && (
               <>
                 <label className="field">
-                  <span>Your name</span>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    autoComplete="name"
-                    placeholder="Elena Rostova"
+                  <span>Work email</span>
+                  <EmailInput value={email} onChange={setEmail} />
+                </label>
+                <label className="field">
+                  <div className="field-row">
+                    <span>Password</span>
+                    <a href="/forgot-password" className="auth-forgot">
+                      Forgot password?
+                    </a>
+                  </div>
+                  <PasswordInput
+                    value={password}
+                    onChange={setPassword}
+                    show={showPassword}
+                    onToggle={() => setShowPassword(!showPassword)}
+                    placeholder="Enter your password"
+                    autoComplete="current-password"
                   />
                 </label>
+              </>
+            )}
+
+            {/* ------- Register · Step 1: Account ------- */}
+            {mode === "register" && step === 1 && (
+              <>
+                <div className="field-pair">
+                  <label className="field">
+                    <span>First name</span>
+                    <input
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                      autoComplete="given-name"
+                      placeholder="Elena"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Last name</span>
+                    <input
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      required
+                      autoComplete="family-name"
+                      placeholder="Rostova"
+                    />
+                  </label>
+                </div>
+                <label className="field">
+                  <span>Work email</span>
+                  <EmailInput value={email} onChange={setEmail} />
+                </label>
+                <label className="field">
+                  <span>Password</span>
+                  <PasswordInput
+                    value={password}
+                    onChange={setPassword}
+                    show={showPassword}
+                    onToggle={() => setShowPassword(!showPassword)}
+                    placeholder="Create a password"
+                    autoComplete="new-password"
+                    minLength={8}
+                  />
+                  <span className="hint">At least 8 characters.</span>
+                </label>
+                <label className="field">
+                  <span>Confirm password</span>
+                  <PasswordInput
+                    value={confirmPassword}
+                    onChange={setConfirmPassword}
+                    show={showConfirm}
+                    onToggle={() => setShowConfirm(!showConfirm)}
+                    placeholder="Re-enter your password"
+                    autoComplete="new-password"
+                    minLength={8}
+                  />
+                </label>
+              </>
+            )}
+
+            {/* ------- Register · Step 2: Business ------ */}
+            {mode === "register" && step === 2 && (
+              <>
                 <label className="field">
                   <span>Workspace name</span>
                   <input
@@ -163,7 +462,7 @@ export default function SignInPage() {
                     }}
                     style={{ width: "100%" }}
                   >
-                    <option value="">— select your role —</option>
+                    <option value="">Select your role</option>
                     <option value="Site Reliability Engineer">Site Reliability Engineer</option>
                     <option value="Software Engineer">Software Engineer</option>
                     <option value="DevOps Engineer">DevOps Engineer</option>
@@ -186,104 +485,73 @@ export default function SignInPage() {
                 )}
               </>
             )}
-            <label className="field">
-              <span>Work email</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoComplete="email"
-                placeholder="you@company.com"
-              />
-            </label>
-            <label className="field">
-              <span>Password</span>
-              <div style={{ position: "relative" }}>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={mode === "register" ? 8 : undefined}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  placeholder="Enter your password"
-                  style={{ width: "100%", paddingRight: 40 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  style={{
-                    position: "absolute",
-                    right: 8,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    background: "none",
-                    border: "none",
-                    color: "var(--muted)",
-                    cursor: "pointer",
-                    padding: 4,
-                    display: "flex",
-                    alignItems: "center",
-                  }}
-                >
-                  {showPassword ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
-                </button>
-              </div>
-              {mode === "register" && (
-                <span className="hint">At least 8 characters.</span>
-              )}
-            </label>
-
-            {mode === "signin" && (
-              <div style={{ textAlign: "right", marginTop: -4, marginBottom: 4 }}>
-                <a
-                  href="/forgot-password"
-                  style={{ fontSize: "0.82rem", color: "var(--accent)" }}
-                >
-                  Forgot password?
-                </a>
-              </div>
-            )}
 
             {error && <div className="alert">{error}</div>}
 
-            <button
-              className="btn primary"
-              type="submit"
-              disabled={submitting}
-              style={{
-                width: "100%",
-                padding: "12px 16px",
-                fontSize: "0.95rem",
-                borderRadius: 8,
-                marginTop: 4,
-              }}
-            >
-              {submitting
-                ? "Please wait…"
-                : mode === "signin"
-                  ? "Sign In to Workspace"
-                  : "Create Workspace"}
-            </button>
+            {/* ---------------- Actions ---------------- */}
+            {mode === "signin" && (
+              <>
+                <button
+                  className="btn primary auth-submit"
+                  type="submit"
+                  disabled={submitting}
+                >
+                  {submitting ? "Please wait…" : "Sign In to Workspace"}
+                  {!submitting && <ArrowRightIcon size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className="btn auth-secondary"
+                  onClick={() => switchMode("register")}
+                >
+                  Create an Account
+                </button>
+              </>
+            )}
 
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setMode(mode === "signin" ? "register" : "signin");
-                setError(null);
-              }}
-              style={{
-                width: "100%",
-                padding: "12px 16px",
-                fontSize: "0.95rem",
-                borderRadius: 8,
-              }}
-            >
-              {mode === "signin" ? "Create an Account" : "Sign in instead"}
-            </button>
+            {mode === "register" && step === 1 && (
+              <>
+                <button
+                  type="button"
+                  className="btn primary auth-submit"
+                  onClick={handleContinue}
+                >
+                  Continue
+                  <ArrowRightIcon size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="btn auth-secondary"
+                  onClick={() => switchMode("signin")}
+                >
+                  Sign in instead
+                </button>
+              </>
+            )}
+
+            {mode === "register" && step === 2 && (
+              <>
+                <button
+                  className="btn primary auth-submit"
+                  type="submit"
+                  disabled={submitting}
+                >
+                  {submitting ? "Please wait…" : "Create Workspace"}
+                  {!submitting && <ArrowRightIcon size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className="btn auth-secondary"
+                  onClick={() => {
+                    setStep(1);
+                    setError(null);
+                  }}
+                >
+                  <ArrowLeftIcon size={16} />
+                  Back
+                </button>
+              </>
+            )}
           </form>
         </div>
       </div>

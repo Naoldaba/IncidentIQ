@@ -1188,7 +1188,7 @@ a {
 .auth-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.3fr 1fr;
   background: #070b14;
 }
 
@@ -1196,7 +1196,7 @@ a {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 40px 48px;
+  padding: 52px 72px;
   background: #070b14;
 }
 
@@ -1236,32 +1236,38 @@ a {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  max-width: 480px;
+  max-width: 600px;
 }
 
 .auth-hero h2 {
-  font-size: 2rem;
+  font-size: 3rem;
   font-weight: 800;
   color: #fff;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
-  margin: 0 0 16px;
+  letter-spacing: -0.015em;
+  line-height: 1.07;
+  margin: 0 0 20px;
   text-transform: uppercase;
 }
 
 .auth-hero p {
   color: var(--muted);
-  font-size: 0.95rem;
+  font-size: 1rem;
   line-height: 1.6;
-  margin: 0 0 32px;
+  margin: 0 0 34px;
+  max-width: 500px;
+}
+
+.auth-hero p .hl {
+  color: var(--text);
+  font-weight: 500;
 }
 
 .auth-pipeline {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px 20px;
-  max-width: 360px;
+  padding: 18px 22px;
+  max-width: 460px;
 }
 
 .auth-pipeline-head {
@@ -1272,35 +1278,78 @@ a {
 }
 
 .auth-pipeline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--text-2);
   font-weight: 600;
+}
+
+.auth-pipeline-label svg {
+  color: var(--accent);
+}
+
+.auth-pipeline-active {
+  font-size: 0.68rem;
 }
 
 .auth-pipeline-steps {
   display: flex;
-  gap: 10px;
+  gap: 12px;
 }
 
 .auth-pipeline-step {
   flex: 1;
   background: var(--panel-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 12px;
+  padding: 12px 13px 14px;
 }
 
-.auth-pipeline-step svg {
+.auth-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.auth-step-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--accent-weak);
   color: var(--accent);
-  margin-bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.auth-pipeline-step span {
-  display: block;
-  font-size: 0.82rem;
-  font-weight: 600;
+.auth-step-num {
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.auth-step-title {
+  font-size: 0.9rem;
+  font-weight: 700;
   color: var(--text);
+  margin-bottom: 3px;
+}
+
+.auth-step-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.auth-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .auth-version {
@@ -1310,12 +1359,81 @@ a {
   letter-spacing: 0.04em;
 }
 
+.auth-cert {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.auth-cert svg {
+  color: var(--ok);
+}
+
 .auth-right {
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 40px;
-  background: #0d1220;
+  background: #070b14;
+  border-left: 1px solid #141c2e;
+}
+
+/* Inputs with a leading icon (email / password on the auth card). */
+.auth-field-input {
+  position: relative;
+}
+
+.auth-field-input .lead-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  display: flex;
+  pointer-events: none;
+}
+
+.auth-field-input input {
+  width: 100%;
+}
+
+/* Two fields side by side (first / last name on the auth card). */
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+/* Grid items default to min-width:auto; reset so inputs can't overflow. */
+.field-pair .field {
+  min-width: 0;
+}
+
+.field-pair .field input {
+  width: 100%;
+}
+
+/* Label row that carries the "Forgot password?" link. */
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.field-row > span {
+  font-size: 0.82rem;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.auth-forgot {
+  font-size: 0.82rem;
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .auth-card {
@@ -1341,6 +1459,118 @@ a {
   margin-bottom: 24px;
 }
 
+/* Bold, white field labels on the auth card (matches the mockup). */
+.auth-card .field > span,
+.auth-card .field-row > span {
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.auth-card .form {
+  gap: 16px;
+}
+
+.auth-card .auth-field-input input {
+  padding: 12px 12px 12px 40px;
+}
+
+/* Field helper text — deliberately distinct from the bold field labels. */
+.auth-card .hint {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  color: var(--text-2);
+}
+
+/* Show/hide password toggle inside a field. */
+.auth-eye {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.auth-eye:hover {
+  color: var(--text-2);
+}
+
+/* Full-width auth buttons. */
+.auth-submit,
+.auth-secondary {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 0.95rem;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.auth-submit {
+  margin-top: 4px;
+}
+
+/* Two-step registration indicator. */
+.auth-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.auth-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-stepper-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+}
+
+.auth-stepper-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.auth-stepper.active .auth-stepper-num {
+  color: #04120d;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.auth-stepper.active .auth-stepper-label {
+  color: var(--text);
+}
+
+.auth-stepper-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border-strong);
+}
+
 @media (max-width: 860px) {
   .auth-shell {
     grid-template-columns: 1fr;
@@ -1350,6 +1580,7 @@ a {
   }
   .auth-right {
     padding: 24px 16px;
+    border-left: none;
   }
 }
 
